@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="VibesByAndrew sammelt Vlogs, ClassCraft, The Finals und weitere Videoprojekte an einem Ort."
+    />
+    <title>VibesByAndrew</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bangers&family=Inter:wght@500;700;800;900&family=Pacifico&family=Permanent+Marker&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="site-header" id="top">
+      <a class="brand" href="#startseite" aria-label="Zur Startseite">
+        <span class="brand-mark" aria-hidden="true">🍍</span>
+        <span>VibesByAndrew</span>
+      </a>
+
+      <nav class="nav-shell" aria-label="Hauptnavigation">
+        <button class="nav-current" id="navToggle" type="button" aria-expanded="false">
+          <span id="navCurrentLabel">Startseite</span>
+          <span class="chevron" aria-hidden="true"></span>
+        </button>
+        <div class="nav-menu" id="navMenu"></div>
+        <button class="icon-button" id="searchToggle" type="button" aria-label="Suche öffnen">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m21 21-4.35-4.35m1.35-5.15a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" />
+          </svg>
+        </button>
+      </nav>
+    </header>
+
+    <div class="search-panel" id="searchPanel" aria-hidden="true">
+      <div class="search-box" role="dialog" aria-modal="true" aria-label="Videosuche">
+        <button class="search-close" id="searchClose" type="button" aria-label="Suche schließen">×</button>
+        <label for="searchInput">Suche</label>
+        <input id="searchInput" type="search" placeholder="Projekt, Folge oder Zitat suchen..." />
+        <div class="search-results" id="searchResults"></div>
+      </div>
+    </div>
+
+    <main id="app"></main>
+
+    <button class="to-top" id="toTop" type="button" aria-label="Nach oben">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m6 15 6-6 6 6" />
+      </svg>
+    </button>
+
+    <script src="script.js"></script>
+  </body>
+</html>
