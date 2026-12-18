@@ -1,558 +1,497 @@
-const image = (seed, w = 1600, h = 900) =>
-  `url("https://picsum.photos/seed/${encodeURIComponent(seed)}/${w}/${h}")`;
+const $ = selector => document.querySelector(selector);
+const app = $("#app");
+const panel = $("#panel");
+const detail = $("#detail");
 
-const youtubeSearch = (title) =>
-  `https://www.youtube.com/results?search_query=${encodeURIComponent(`AnanaxLP ${title}`)}`;
-
-const tabs = [
-  { id: "startseite", label: "Startseite" },
-  { id: "vlogs", label: "Vlogs" },
-  { id: "classcraft-2", label: "ClassCraft 2" },
-  { id: "the-finals", label: "The Finals" },
-  { id: "huettenparty", label: "HüttenParty" },
-  { id: "manhunt", label: "ManHunt" },
-  { id: "classcraft-3", label: "ClassCraft 3" },
-];
-
-const projects = {
-  "startseite": {
-    label: "VibesByAndrew",
-    heroClass: "",
-    heroFont: "",
-    image: image("vibesbyandrew-night-city", 2200, 1300),
-    tagline: "This Website provides you with all important Projects done by Andrew..",
-  },
-  vlogs: {
-    label: "Vlogs",
-    heroClass: "",
-    heroFont: "",
-    image: image("vibesbyandrew-friends-vlogs", 2200, 1300),
-    tagline: "Einblick in unser Leben - Paulaner Garten",
-    description:
-      "Vlogs, Ausflüge, Chortage und die legendären Weihnachtswochen gesammelt an einem Platz.",
-    videos: [
-      {
-        title: "Weihnachtsvlog 2.0 (Part 1)",
-        episode: "17/12/23",
-        image: image("weihnachtsvlog-2-part-1"),
-        description:
-          "Die Legacy aus 2022 geht weiter: Weihnachtskonzert, Simpleclub, Proben und sehr viel Dezember-Energie.",
-      },
-      {
-        title: "Eichstätt Vlog",
-        episode: "21/6/23",
-        image: image("eichstaett-vlog"),
-        description:
-          "Der Chor besucht Eichstätt, wird in Gastfamilien aufgeteilt und nimmt Kurs auf Sommerkonzert.",
-      },
-      {
-        title: "SpontanerChorTagVlog",
-        episode: "18/6/23",
-        image: image("spontaner-chor-tag-vlog"),
-        description: "Ganz plötzlich wollten alle einen Vlog vom Chor-Probentag.",
-      },
-      {
-        title: "Nach EichstättVlog",
-        episode: "23/6/23",
-        image: image("nach-eichstaett-vlog"),
-        description: "Der kleine Nachklapp, wenn ein Trip einfach noch Content übrig lässt.",
-      },
-      {
-        title: "LeipzigVlog",
-        episode: "18/8/23",
-        image: image("leipzig-vlog"),
-        description: "Sommer, Stadt, Freunde und viel zu viele spontane Szenen.",
-      },
-      {
-        title: "The Voice of Chorlager",
-        episode: "18/10/23",
-        image: image("voice-of-chorlager"),
-        description: "Chorlager, aber mit Talent-Show-Vibes.",
-      },
-    ],
-  },
-  "classcraft-2": {
-    label: "ClassCraft 2",
-    heroClass: "",
-    heroFont: "",
-    image: image("classcraft-2-minecraft-river", 2200, 1300),
-    tagline: "Kann man Dings machen, dass man nicht so high Dings hat? - Angelika",
-    description:
-      "Die zweite Minecraft-Staffel: Kupfer, Chaos, Villager und Momente, die keiner richtig erklären kann.",
-    videos: [
-      {
-        title: "Kupfer an die Macht!",
-        episode: "Folge 7",
-        image: image("classcraft-2-kupfer-an-die-macht"),
-      },
-      {
-        title: "Niklas beklaut Lurz",
-        episode: "Folge 6",
-        image: image("classcraft-2-niklas-beklaut-lurz"),
-      },
-      {
-        title: "Villager Struggel ist real",
-        episode: "Folge 5",
-        image: image("classcraft-2-villager-struggel"),
-      },
-      {
-        title: "Warum klauen alle mein Bett?",
-        episode: "Folge 4",
-        image: image("classcraft-2-bett"),
-      },
-      {
-        title: "Niklas bringt mich um...",
-        episode: "Folge 3",
-        image: image("classcraft-2-niklas-bringt-mich-um"),
-      },
-      {
-        title: "Niklas Full Dia?",
-        episode: "Folge 2",
-        image: image("classcraft-2-full-dia"),
-      },
-    ],
-  },
-  "the-finals": {
-    label: "The Finals",
-    heroClass: "compact",
-    heroFont: "heavy-title",
-    image: image("the-finals-arena", 2200, 1100),
-    tagline: "Arena, Teamplay und sehr viel Eskalation.",
-    description:
-      "Competitive Clips aus The Finals, wenn alles gleichzeitig explodiert und trotzdem jemand den Cashout will.",
-    videos: [
-      {
-        title: "Alle guten Dinge sind 4...",
-        episode: "Turnier",
-        image: image("the-finals-alle-guten-dinge"),
-      },
-      {
-        title: "Hier ist eindeutig zu viel los für mich..",
-        episode: "Mit StealthySnow und CrystalImpala",
-        image: image("the-finals-zu-viel-los"),
-      },
-    ],
-  },
-  huettenparty: {
-    label: "HüttenParty",
-    heroClass: "compact",
-    heroFont: "marker-title",
-    image: image("huettenparty-vibes", 2200, 1100),
-    tagline: "Eine Sammlung für alles, was nicht in eine normale Kategorie passt.",
-    description:
-      "Party-, Freunde- und Ausflugsclips, die ihren eigenen Platz verdient haben.",
-    videos: [
-      {
-        title: "HüttenParty Highlights",
-        episode: "Best Of",
-        image: image("huettenparty-highlights"),
-      },
-      {
-        title: "Nachts um halb drei",
-        episode: "Short",
-        image: image("huettenparty-nachts"),
-      },
-      {
-        title: "Der Morgen danach",
-        episode: "Vlog",
-        image: image("huettenparty-morgen"),
-      },
-    ],
-  },
-  manhunt: {
-    label: "ManHunt",
-    heroClass: "compact",
-    heroFont: "marker-title",
-    image: image("minecraft-manhunt-forest", 2200, 1100),
-    tagline: "Jagen, rennen, schreien, weiter rennen.",
-    description:
-      "Minecraft-ManHunt-Folgen und Clips, wenn die Verfolger näher kommen als geplant.",
-    videos: [
-      {
-        title: "ManHunt Auftakt",
-        episode: "Folge 1",
-        image: image("manhunt-auftakt"),
-      },
-      {
-        title: "Fast erwischt",
-        episode: "Folge 2",
-        image: image("manhunt-fast-erwischt"),
-      },
-      {
-        title: "Das Nether-Problem",
-        episode: "Folge 3",
-        image: image("manhunt-nether"),
-      },
-    ],
-  },
-  "classcraft-3": {
-    label: "ClassCraft 3",
-    heroClass: "",
-    heroFont: "heavy-title",
-    image: image("classcraft-3-gold-room", 2200, 1300),
-    tagline: "ClassCraft 3, ein kleines Minecraft Projekt",
-    description:
-      "Die neue Staffel mit Kupfer, Koch-Fieber, besseren Thumbnails und noch mehr Minecraft-Drama.",
-    videos: [
-      {
-        title: "Koch-FIEBER mit Oli | ClassCraft 3 #2",
-        episode: "Folge 2",
-        image: image("classcraft-3-koch-fieber"),
-      },
-      {
-        title: "Kupferrüstung in Minecraft?! | ClassCraft 3 #1",
-        episode: "Folge 1",
-        image: image("classcraft-3-kupferruestung"),
-      },
-    ],
-  },
+const icons = {
+  search: '<circle cx="10.8" cy="10.8" r="7.6"/><path d="m16.5 16.5 5 5"/>',
+  bell: '<path d="M5.2 10a6.8 6.8 0 1 1 13.6 0c0 4 2.2 5 2.2 7H3c0-2 2.2-3 2.2-7M10 20a2.3 2.3 0 0 0 4 0M12 2v1"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  up: '<path d="M12 20V4m-7 7 7-7 7 7"/>',
+  left: '<path d="m15 5-7 7 7 7"/>',
+  right: '<path d="m9 5 7 7-7 7"/>',
+  play: '<path fill="currentColor" stroke="none" d="M5 4c0-1.6 1.6-2.3 3-1.5l13 8q2 1.5 0 3l-13 8C6.6 22.3 5 21.6 5 20Z"/>',
+  plus: '<path d="M12 4v16M4 12h16"/>',
+  check: '<path d="m4 12 5 5L20 6"/>',
+  close: '<path d="M5 5l14 14m0-14L5 19"/>',
+  bookmark: '<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1z"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.3"/>',
+  edit: '<path d="m4 20 1-5L16 4a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L9 19zM14 6l4 4"/>',
 };
 
-const timeline = [
-  { title: "WeihnachtsVlog", date: "12/12/22", x: "3%", y: "1.6rem", color: "#a51717" },
-  { title: "Weihnachtsvlog Extended Scenes", date: "21/12/22", x: "5%", y: "-3.2rem", color: "#a51717" },
-  { title: "Vlog - Musik Exkursion Edition", date: "28/3/23", x: "28%", y: "2.2rem", color: "#a51717" },
-  { title: "SpontanerChorTagVlog", date: "18/6/23", x: "48%", y: "1.2rem", color: "#111111" },
-  { title: "Eichstätt Vlog", date: "21/6/23", x: "50%", y: "-3.2rem", color: "#555555" },
-  { title: "Nach EichstättVlog", date: "23/6/23", x: "51%", y: "3rem", color: "#555555" },
-  { title: "Geschichten von Seefeld", date: "28/7/23", x: "58%", y: "-0.1rem", color: "#777777" },
-  { title: "LeipzigVlog", date: "18/8/23", x: "63%", y: "2.4rem", color: "#a51717" },
-  { title: "The Voice of Chorlager", date: "18/10/23", x: "78%", y: "2.2rem", color: "#8d1b1b" },
-  { title: "WeihnachtsVlog 2.0", date: "17/12/23", x: "92%", y: "2.1rem", color: "#a51717" },
-];
-
-const app = document.querySelector("#app");
-const navMenu = document.querySelector("#navMenu");
-const navToggle = document.querySelector("#navToggle");
-const navCurrentLabel = document.querySelector("#navCurrentLabel");
-const searchPanel = document.querySelector("#searchPanel");
-const searchInput = document.querySelector("#searchInput");
-const searchResults = document.querySelector("#searchResults");
-const toTop = document.querySelector("#toTop");
-
-function renderNavigation() {
-  navMenu.innerHTML = tabs
-    .map((tab) => `<a href="#${tab.id}" data-tab="${tab.id}">${tab.label}</a>`)
-    .join("");
+function icon(name) {
+  return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
 }
 
-function videoUrl(video) {
-  return video.url || youtubeSearch(video.title);
+document.querySelectorAll("[data-icon]").forEach(el => el.innerHTML = icon(el.dataset.icon));
+
+let catalog = examples;
+let milestones = exampleMilestones;
+const byId = id => catalog.find(video => video.id === id);
+const thumbnail = id => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+const photo = name => name.startsWith("https:") ? name :
+  name.startsWith("yt:") ? thumbnail(name.slice(3)) : `assets/${name}.webp`;
+const rowCover = row => row.thumbnail_url || "yt:" + row.youtube_id;
+const year = video => video.year || video.date.slice(0, 4);
+const gaming = video => !["vlogs", "huettenparty"].includes(video.project);
+const demoHighlights = ["schweden", "kochen", "seefeld", "turnier"].map(byId);
+const demoLatest = ["weihnachten", "kochen", "eichstaett", "turnier", "seefeld"].map(byId);
+let highlights = demoHighlights;
+let latest = demoLatest;
+const escapeText = text => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+  .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+
+// Ist ein eigenes Bild nicht abrufbar, erscheint wieder das YouTube-Bild.
+function coverImage(video, attributes = "") {
+  const fallback = video.cover.startsWith("https:") ? `data-fallback="${thumbnail(video.youtube)}"` : "";
+  return `<img src="${escapeText(photo(video.cover))}" ${fallback} ${attributes} alt="">`;
 }
 
-function styleVar(name, value) {
-  return `${name}: ${value};`;
-}
+document.addEventListener("error", ({ target }) => {
+  const fallback = target.dataset?.fallback;
+  if (!fallback) return;
+  delete target.dataset.fallback;
+  target.src = fallback;
+}, true);
 
-function renderHero(project) {
-  return `
-    <section class="hero ${project.heroClass || ""}" style="${styleVar("--hero-image", project.image)}">
-      <div class="hero-title-box">
-        <h1 class="hero-title ${project.heroFont || ""}">${project.label}</h1>
-      </div>
-      <a class="scroll-cue" href="#content" aria-label="Zum Inhalt springen"></a>
-    </section>
-  `;
-}
-
-function renderVideoCard(video, theme = "dark") {
-  return `
-    <article class="video-card ${theme === "light" ? "light" : ""}">
-      <a
-        class="thumb"
-        href="${videoUrl(video)}"
-        target="_blank"
-        rel="noreferrer"
-        style="${styleVar("--image", video.image)}"
-        aria-label="${video.title} auf YouTube suchen"
-      >
-        <span class="thumb-channel">AnanaxLP<span>${video.episode || "Video"}</span></span>
-        <span class="play" aria-hidden="true"></span>
-        <span class="watch">Ansehen auf YouTube</span>
-      </a>
-      <h3 class="video-title">${video.title}</h3>
-      ${video.episode ? `<p class="episode">${video.episode}</p>` : ""}
-    </article>
-  `;
-}
-
-function renderHome() {
-  const featured = ["vlogs", "classcraft-2", "classcraft-3"].map((id) => projects[id]);
-  const latest = [
-    ...projects["classcraft-3"].videos,
-    ...projects["the-finals"].videos,
-    ...projects["vlogs"].videos.slice(0, 1),
-  ].slice(0, 3);
-
-  return `
-    ${renderHero(projects.startseite)}
-    <section class="intro-band" id="content">
-      <p>${projects.startseite.tagline}</p>
-    </section>
-    <section class="section">
-      <div class="section-inner">
-        <h2 class="section-heading red">News</h2>
-        <div class="news-grid">
-          ${latest
-            .map(
-              (video) => `
-                <a class="news-card" href="${videoUrl(video)}" target="_blank" rel="noreferrer">
-                  <span class="news-card-image" style="${styleVar("--image", video.image)}"></span>
-                  <div>
-                    <h3>${video.title}</h3>
-                    <p>${video.episode || "Neues Projekt"}</p>
-                  </div>
-                </a>
-              `,
-            )
-            .join("")}
-        </div>
-      </div>
-    </section>
-    <section class="section alt">
-      <div class="section-inner">
-        <h2 class="section-heading">Alle Tabs</h2>
-        <div class="overview-grid">
-          ${tabs
-            .filter((tab) => tab.id !== "startseite")
-            .map((tab) => {
-              const project = projects[tab.id];
-              return `
-                <a class="overview-card" href="#${tab.id}">
-                  <span class="overview-card-image" style="${styleVar("--image", project.image)}"></span>
-                  <div>
-                    <h3>${project.label}</h3>
-                    <p>${project.description}</p>
-                  </div>
-                </a>
-              `;
-            })
-            .join("")}
-        </div>
-      </div>
-    </section>
-    <section class="section" id="content-overview">
-      <div class="content-banner" style="${styleVar("--banner-image", image("content-low-poly", 2200, 500))}">
-        <h2>Content</h2>
-      </div>
-      <div class="feature-list">
-        ${featured
-          .map(
-            (project) => `
-              <a class="feature-row" href="#${tabs.find((tab) => tab.label === project.label).id}">
-                <span class="feature-image" style="${styleVar("--image", project.image)}"></span>
-                <span class="feature-copy">
-                  <h3>${project.label}</h3>
-                  <p>${project.tagline}</p>
-                </span>
-              </a>
-            `,
-          )
-          .join("")}
-      </div>
-    </section>
-  `;
-}
-
-function renderTimeline() {
-  return `
-    <section class="section" id="timeline">
-      <div class="section-inner">
-        <h2 class="section-heading">Timeline</h2>
-      </div>
-      <div class="timeline-wrap">
-        <div class="timeline">
-          ${timeline
-            .map(
-              (event) => `
-                <div class="timeline-event" style="--x: ${event.x}; --y: ${event.y}; --event-color: ${event.color};">
-                  <strong>${event.title}</strong>
-                  <span>${event.date}</span>
-                  <i class="timeline-dot" aria-hidden="true"></i>
-                </div>
-              `,
-            )
-            .join("")}
-          <div class="timeline-track">
-            <div class="timeline-months">
-              <span>Dec</span><span>2023</span><span>Apr</span><span>Jun</span><span>Aug</span><span>Oct</span><span>Dec</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  `;
-}
-
-function renderProject(id) {
-  const project = projects[id];
-  const isVlogs = id === "vlogs";
-  const isDarkGrid = id === "classcraft-2";
-  const gridClass = project.videos.length <= 2 ? "wide" : "";
-  const firstVideo = project.videos[0];
-
-  return `
-    ${renderHero(project)}
-    <section class="intro-band" id="content">
-      <p>${project.tagline}</p>
-    </section>
-    ${isVlogs ? renderTimeline() : ""}
-    ${
-      isVlogs && firstVideo
-        ? `
-          <section class="section dark">
-            <div class="section-inner split-showcase">
-              ${renderVideoCard(firstVideo)}
-              <div class="showcase-copy">
-                <h2>${firstVideo.title}</h2>
-                <p>${firstVideo.description}</p>
-              </div>
-            </div>
-          </section>
-        `
-        : ""
-    }
-    <section class="section ${isDarkGrid ? "dark" : ""}">
-      <div class="section-inner">
-        <h2 class="section-heading">${isVlogs ? "Vlogs" : project.label}</h2>
-        <div class="video-grid ${gridClass}">
-          ${project.videos.map((video) => renderVideoCard(video, isDarkGrid ? "dark" : "light")).join("")}
-        </div>
-      </div>
-    </section>
-    ${
-      id === "the-finals"
-        ? `
-          <section class="section">
-            <div class="section-inner">
-              <h2 class="section-heading">Shorts</h2>
-              <div class="video-grid">
-                ${["Realtalk wo ist der Schuss hin?", "Es war schon ein bisschen witzig", '"Hinter dir in der Tür!"']
-                  .map((title) =>
-                    renderVideoCard(
-                      {
-                        title,
-                        episode: "Short",
-                        image: image(`the-finals-short-${title}`),
-                      },
-                      "light",
-                    ),
-                  )
-                  .join("")}
-              </div>
-            </div>
-          </section>
-        `
-        : ""
-    }
-  `;
-}
-
-function renderPage(id) {
-  const currentId = projects[id] ? id : "startseite";
-  navCurrentLabel.textContent = tabs.find((tab) => tab.id === currentId).label;
-  document.title = `${projects[currentId].label} | VibesByAndrew`;
-  app.innerHTML = currentId === "startseite" ? renderHome() : renderProject(currentId);
-  document.querySelectorAll("[data-tab]").forEach((item) => {
-    item.classList.toggle("active", item.dataset.tab === currentId);
-  });
-  window.scrollTo({ top: 0, behavior: "instant" });
-}
-
-function currentRoute() {
-  return window.location.hash.replace("#", "") || "startseite";
-}
-
-function allVideos() {
-  return Object.entries(projects).flatMap(([projectId, project]) =>
-    (project.videos || []).map((video) => ({
-      ...video,
-      project: project.label,
-      projectId,
-    })),
-  );
-}
-
-function renderSearchResults(query = "") {
-  const normalized = query.trim().toLowerCase();
-  const results = allVideos().filter((video) =>
-    `${video.title} ${video.episode || ""} ${video.project}`.toLowerCase().includes(normalized),
-  );
-
-  if (!normalized) {
-    searchResults.innerHTML = `<p class="result">Tippe etwas ein, um Projekte zu finden.</p>`;
+function setVideos(rows) {
+  slide = 0;
+  if (!rows.length) {
+    catalog = examples;
+    milestones = exampleMilestones;
+    highlights = demoHighlights;
+    latest = demoLatest;
     return;
   }
-
-  searchResults.innerHTML =
-    results
-      .map(
-        (video) => `
-          <a class="result" href="#${video.projectId}" data-search-result>
-            <strong>${video.title}</strong>
-            <span>${video.project} ${video.episode ? `- ${video.episode}` : ""}</span>
-          </a>
-        `,
-      )
-      .join("") || `<p class="result">Nichts gefunden. Versuch einen anderen Begriff.</p>`;
+  catalog = rows.map(row => ({
+    id: row.id, youtube: row.youtube_id, cover: rowCover(row), ownCover: Boolean(row.thumbnail_path),
+    title: row.title, description: row.description || "", project: row.project || "vlogs",
+    date: row.created_at?.slice(0, 10) || "", duration: "YouTube"
+  }));
+  milestones = catalog.filter(v => v.date);
+  highlights = catalog.slice(0, 4);
+  latest = catalog.slice(0, 5);
 }
 
-renderNavigation();
-renderPage(currentRoute());
-renderSearchResults();
+const labels = {
+  startseite: "Startseite", alle: "Alle Videos", gaming: "Gaming", timeline: "Timeline",
+  liste: "Meine Liste", verwalten: "Videos verwalten", ...series,
+};
 
-navToggle.addEventListener("click", () => {
-  const open = navMenu.classList.toggle("open");
-  navToggle.setAttribute("aria-expanded", String(open));
-});
+let account = null;
+let saved = new Set();
+const listKey = () => account.preview ? "vibes-list" : "vibes-list:" + account.id;
 
-navMenu.addEventListener("click", () => {
-  navMenu.classList.remove("open");
-  navToggle.setAttribute("aria-expanded", "false");
-});
-
-window.addEventListener("hashchange", () => renderPage(currentRoute()));
-
-document.addEventListener("click", (event) => {
-  if (!event.target.closest(".nav-shell")) {
-    navMenu.classList.remove("open");
-    navToggle.setAttribute("aria-expanded", "false");
+function readList() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(listKey()) || "[]").filter(byId));
+  } catch {
+    return new Set();
   }
-});
-
-document.querySelector("#searchToggle").addEventListener("click", () => {
-  searchPanel.classList.add("open");
-  searchPanel.setAttribute("aria-hidden", "false");
-  searchInput.focus();
-});
-
-document.querySelector("#searchClose").addEventListener("click", closeSearch);
-
-searchPanel.addEventListener("click", (event) => {
-  if (event.target === searchPanel || event.target.closest("[data-search-result]")) {
-    closeSearch();
-  }
-});
-
-searchInput.addEventListener("input", () => renderSearchResults(searchInput.value));
-
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") {
-    closeSearch();
-  }
-});
-
-function closeSearch() {
-  searchPanel.classList.remove("open");
-  searchPanel.setAttribute("aria-hidden", "true");
-  searchInput.value = "";
-  renderSearchResults();
 }
 
-window.addEventListener("scroll", () => {
-  toTop.classList.toggle("visible", window.scrollY > 800);
+let slide = 0;
+let toastTimer;
+function notify(message) {
+  clearTimeout(toastTimer);
+  const el = $("#toast");
+  el.textContent = message;
+  el.classList.add("show");
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2300);
+}
+
+function listLabel(id) {
+  return icon(saved.has(id) ? "check" : "plus") + "Meine Liste";
+}
+
+function listButton(id) {
+  return `<button class="action secondary" data-save="${id}" aria-pressed="${saved.has(id)}">${listLabel(id)}</button>`;
+}
+
+function toggleSaved(id) {
+  if (saved.has(id)) saved.delete(id);
+  else saved.add(id);
+  let message = saved.has(id) ? "Zur Liste hinzugefügt" : "Aus der Liste entfernt";
+  try {
+    localStorage.setItem(listKey(), JSON.stringify([...saved]));
+  } catch {
+    message += " · Nur für diese Sitzung";
+  }
+  document.querySelectorAll(`[data-save="${id}"]`).forEach(button => {
+    button.setAttribute("aria-pressed", saved.has(id));
+    button.innerHTML = listLabel(id);
+  });
+  if (!detail.open) notify(message);
+  if (route() === "liste") render();
+}
+
+function hero() {
+  const video = highlights[slide];
+  const title = video.id === "schweden" ? 'Schweden <em>Vlog</em>' : escapeText(video.title);
+  const minutes = video.duration.split(":")[0];
+  return `
+    ${coverImage(video, 'class="backdrop" fetchpriority="high"')}
+    <div class="hero-copy">
+      <div class="eyebrow"><span></span>Im Fokus</div>
+      <h1 class="${slide || video.youtube ? "alternate" : ""}">${title}</h1>
+      <div class="meta">${video.youtube ? series[video.project] + " · YouTube" : `${year(video)}<i></i>${minutes} Min.<i></i>${slide ? series[video.project] : "Reisevlog"} <b>HD</b>`}</div>
+      <p>${escapeText(video.description || "")}</p>
+      <div class="actions">
+        <button class="action primary" data-open="${video.id}">${icon("play")}${video.youtube ? "Abspielen" : "Vorschau"}</button>
+        ${listButton(video.id)}
+      </div>
+    </div>
+    <div class="slider" ${highlights.length < 2 ? "hidden" : ""}>
+      <button class="round" data-step="-1" aria-label="Vorheriges Highlight">${icon("left")}</button>
+      <div class="dots">${highlights.map((v, i) => `<button data-slide="${i}" aria-label="${escapeText(v.title)}" aria-pressed="${i === slide}"></button>`).join("")}</div>
+      <button class="round" data-step="1" aria-label="Nächstes Highlight">${icon("right")}</button>
+    </div>`;
+}
+
+function card(video) {
+  return `<button class="card" data-open="${video.id}">
+    <span class="cover">
+      ${coverImage(video, 'loading="lazy"')}
+      <span class="duration">${video.duration}</span>
+      <span class="open-icon">${icon(video.youtube || video.photos ? "play" : "info")}</span>
+    </span>
+    <strong>${escapeText(video.title)}</strong>
+    <span class="byline">${series[video.project]}<i></i>${video.episode || year(video)}</span>
+  </button>`;
+}
+
+function grid(videos) {
+  if (!videos.length) return "<p>Noch keine Videos.</p>";
+  return `<div class="grid">${videos.map(card).join("")}</div>`;
+}
+
+function shelf(title, link, videos) {
+  if (!videos.length) return "";
+  return `<section class="shelf">
+    <div class="section-title"><h2>${title}</h2><a href="#${link}">Alle anzeigen ${icon("right")}</a></div>
+    ${grid(videos)}
+  </section>`;
+}
+
+function home() {
+  const vlogs = catalog === examples ? ["schweden", "leipzig", "chorlager", "party", "nach-eichstaett"].map(byId) : catalog.filter(v => !gaming(v)).slice(0, 5);
+  const games = catalog === examples ? ["kupfer", "auftakt", "eskalation", "cc2-5", "cc2-2"].map(byId) : catalog.filter(gaming).slice(0, 5);
+  return `<section id="hero" aria-label="Highlights" aria-live="polite">${hero()}</section>
+    ${shelf("Neu hinzugefügt", "alle", latest)}
+    ${shelf("Vlogs", "vlogs", vlogs)}
+    ${shelf("Gaming", "gaming", games)}`;
+}
+
+function timeline() {
+  return `<ol class="timeline">${milestones.map(item => {
+    const date = new Date(item.date).toLocaleDateString("de-DE", {dateStyle: "long", timeZone: "UTC"});
+    const content = item.id
+      ? `<button data-open="${item.id}">${coverImage(item)}${escapeText(item.title)} ${icon("right")}</button>`
+      : `<span>${escapeText(item.title)}</span>`;
+    return `<li><time datetime="${item.date}">${date}</time>${content}</li>`;
+  }).join("")}</ol>`;
+}
+
+// Übersicht für Admins. Die Bearbeitung selbst steht in auth.js.
+let manageQuery = "";
+function manageRows() {
+  const videos = findVideos(manageQuery);
+  if (!videos.length) return "<p>Keine Treffer. Probier einen anderen Begriff.</p>";
+  return `<ul class="manage">${videos.map(video => `<li>
+    <span class="cover">${coverImage(video, 'loading="lazy"')}</span>
+    <div><strong>${escapeText(video.title)}</strong>
+      <span class="byline">${series[video.project]}<i></i>${new Date(video.date).toLocaleDateString("de-DE", {timeZone: "UTC"})}${video.ownCover ? "<i></i>Eigenes Bild" : ""}</span></div>
+    <button class="action secondary" data-edit="${video.id}" aria-label="Bearbeiten: ${escapeText(video.title)}">${icon("edit")}<span>Bearbeiten</span></button>
+  </li>`).join("")}</ul>`;
+}
+
+function manage() {
+  if (catalog === examples) return "<p>Noch keine eigenen Videos. Füge das erste über dein Profil hinzu.</p>";
+  return `<label class="field">${icon("search")}<input type="search" id="manage-search" value="${escapeText(manageQuery)}"
+      aria-label="Videos filtern" placeholder="Titel oder Kategorie …"></label>
+    <p id="manage-count" role="status">${videoCount(findVideos(manageQuery).length)}</p>
+    <div id="manage-results">${manageRows()}</div>`;
+}
+
+const videoCount = count => count === 1 ? "1 Video" : count + " Videos";
+app.addEventListener("input", event => {
+  if (event.target.id !== "manage-search") return;
+  manageQuery = event.target.value;
+  $("#manage-count").textContent = videoCount(findVideos(manageQuery).length);
+  $("#manage-results").innerHTML = manageRows();
 });
 
-toTop.addEventListener("click", () => {
-  window.scrollTo({ top: 0, behavior: "smooth" });
+function library(id) {
+  if (id === "verwalten") return manage();
+  if (id === "timeline") return timeline();
+  if (id === "liste") {
+    return saved.size ? grid([...saved].reverse().map(byId)) :
+      `<div class="empty">${icon("bookmark")}<h2>Deine Liste ist noch leer</h2>
+      <p>Öffne ein Video und tippe auf „+ Meine Liste“, um es hier zu speichern.</p>
+      <a class="action primary" href="#alle">Videos entdecken</a></div>`;
+  }
+  const filters = id === "alle" ? [] : group(id) === "gaming"
+    ? ["gaming", "classcraft-3", "classcraft-2", "manhunt", "the-finals"]
+    : ["vlogs", "huettenparty"];
+  const videos = catalog.filter(v => {
+    if (id === "alle") return true;
+    if (id === "gaming") return gaming(v);
+    if (id === "vlogs") return !gaming(v);
+    return v.project === id;
+  });
+  const links = filters.map((key, index) =>
+    `<a href="#${key}" ${key === id ? 'aria-current="page"' : ""}>${index ? labels[key] : "Alle"}</a>`
+  ).join("");
+  return (links ? `<div class="filters">${links}</div>` : "") + grid(videos);
+}
+
+function group(id) {
+  if (id === "huettenparty") return "vlogs";
+  if (Object.hasOwn(series, id) && id !== "vlogs") return "gaming";
+  return id === "alle" ? "startseite" : id;
+}
+
+function route() {
+  const id = location.hash.slice(1);
+  if (id === "verwalten" && !account?.is_admin) return "startseite";
+  return Object.hasOwn(labels, id) ? id : "startseite";
+}
+
+function render() {
+  if (!account) return;
+  const id = route();
+  document.title = labels[id] + " · VibesByAndrew";
+  document.querySelectorAll("nav a").forEach(link => {
+    if (link.hash === "#" + group(id)) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+  app.innerHTML = id === "startseite" ? home() :
+    `<section class="library"><h1>${labels[id]}</h1>${library(id)}</section>`;
+}
+
+const closeButton = `<button class="round close" aria-label="Schließen" data-close>${icon("close")}</button>`;
+function showPanel(heading, content) {
+  panel.innerHTML = `${closeButton}<h2 id="heading">${heading}</h2>${content}`;
+  panel.showModal();
+}
+
+function findVideos(query) {
+  const normalize = term => term.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+  const terms = normalize(query).trim().split(/\s+/);
+  return catalog.filter(video => {
+    const text = normalize([video.title, series[video.project], video.episode, year(video), video.description].join(" "));
+    return terms.every(term => text.includes(term));
+  });
+}
+
+function search() {
+  showPanel("Suche", `<label class="field">${icon("search")}<input type="search" autofocus
+      aria-label="Videos suchen" placeholder="Titel, Serie oder Folge suchen …"></label>
+    <p id="count" aria-live="polite"></p><div id="results"></div>`);
+  const input = $("#panel input");
+  function update() {
+    const results = findVideos(input.value);
+    $("#count").textContent = results.length ? results.length + " Treffer" : "Keine Treffer. Probier einen anderen Begriff.";
+    $("#results").innerHTML = grid(results);
+  }
+  input.addEventListener("input", update);
+  update();
+}
+
+let playerApi;
+let activePlayer;
+function loadPlayerApi() {
+  if (window.YT?.Player) return Promise.resolve(window.YT);
+  if (!playerApi) {
+    playerApi = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      window.onYouTubeIframeAPIReady = () => resolve(window.YT);
+      script.onerror = reject;
+      script.src = "https://www.youtube.com/iframe_api";
+      document.head.append(script);
+    });
+  }
+  return playerApi;
+}
+
+function stopPlayer() {
+  activePlayer?.destroy();
+  activePlayer = null;
+}
+
+function setupPlayer(video) {
+  const container = detail.querySelector(".preview");
+  const status = detail.querySelector("[data-player-status]");
+  const toggle = detail.querySelector("[data-switch-player]");
+  const messages = {
+    2: "Prüfe die Video-ID im YouTube-Link.",
+    5: "Der Browser konnte das Video im HTML5-Player nicht abspielen.",
+    100: "YouTube findet dieses Video nicht oder es ist privat.",
+    101: "YouTube erlaubt die Wiedergabe in dieser Einbettung nicht.",
+    153: "YouTube konnte die einbettende Website nicht erkennen."
+  };
+  function mount(standard) {
+    stopPlayer();
+    status.textContent = "";
+    const frame = document.createElement("iframe");
+    frame.title = video.title;
+    frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+    frame.allowFullscreen = true;
+    frame.referrerPolicy = "strict-origin-when-cross-origin";
+    const host = standard ? "www.youtube.com" : "www.youtube-nocookie.com";
+    const params = new URLSearchParams({autoplay: "1", rel: "0", enablejsapi: "1", origin: location.origin});
+    frame.src = `https://${host}/embed/${video.youtube}?${params}`;
+    container.replaceChildren(frame);
+    toggle.textContent = standard ? "Zurück zum Datenschutzmodus" : "Standard-Player versuchen";
+    toggle.onclick = () => mount(!standard);
+    loadPlayerApi().then(YT => {
+      if (!frame.isConnected || !detail.open) return;
+      activePlayer = new YT.Player(frame, { events: {
+        onError({data}) {
+          if (!frame.isConnected) return;
+          const localError = location.hostname === "127.0.0.1" && [101, 150].includes(data);
+          const reason = localError
+            ? "Öffne die Mediathek über http://localhost:4187/ und melde dich dort erneut an."
+            : messages[data === 150 ? 101 : data] || "Wiedergabe fehlgeschlagen.";
+          status.textContent = `YouTube-Fehler ${data} · ${reason}`;
+        },
+        onStateChange({data}) {
+          if (data === 1 && frame.isConnected) status.textContent = "";
+        }
+      }});
+    }).catch(() => {
+      if (frame.isConnected) status.textContent = "Die YouTube-Fehlerdiagnose konnte nicht geladen werden.";
+    });
+  }
+  mount(false);
+}
+
+function showDetail(video) {
+  stopPlayer();
+  const photos = video.photos || [video.cover];
+  const gallery = photos.length > 1;
+  detail.innerHTML = `${closeButton}
+    <div class="preview">
+      ${video.youtube ? "" : `<img src="${photo(photos[0])}" alt="">`}
+      ${gallery ? `<button class="round prev" data-photo="-1" aria-label="Vorheriges Bild">${icon("left")}</button>
+        <button class="round next" data-photo="1" aria-label="Nächstes Bild">${icon("right")}</button>
+        <span class="duration" aria-live="polite"></span>` : ""}
+    </div>
+    <div class="detail-body">
+      ${video.youtube ? '<div data-player-status role="status"></div>' : ""}
+      <div class="byline">${series[video.project]}<i></i>${year(video)}<i></i>${video.duration}${video.episode ? "<i></i>" + video.episode : ""}</div>
+      <h2 id="title">${escapeText(video.title)}</h2>
+      ${video.description ? `<p>${escapeText(video.description || "")}</p>` : ""}
+      ${listButton(video.id)}
+      ${video.youtube ? `<small class="player-options">
+          <button type="button" data-switch-player>Standard-Player versuchen</button>
+          <a href="https://youtu.be/${video.youtube}" target="_blank" rel="noopener">Auf YouTube öffnen ↗</a>
+        </small>`
+        : "<small>Designvorschau mit Beispielbildern. Das Video ist noch nicht verknüpft.</small>"}
+    </div>`;
+  if (video.youtube) setupPlayer(video);
+  if (gallery) {
+    let current = 0;
+    function move(step) {
+      current = (current + step + photos.length) % photos.length;
+      $(".preview img").src = photo(photos[current]);
+      $(".preview .duration").textContent = `Bild ${current + 1} / ${photos.length}`;
+    }
+    move(0);
+    detail.querySelectorAll("[data-photo]").forEach(button => {
+      button.onclick = () => move(Number(button.dataset.photo));
+    });
+    detail.onkeydown = event => {
+      if (event.key === "ArrowRight") move(1);
+      if (event.key === "ArrowLeft") move(-1);
+    };
+  } else {
+    detail.onkeydown = null;
+  }
+  detail.showModal();
+}
+
+detail.addEventListener("close", () => {
+  if (!detail.open) {
+    stopPlayer();
+    detail.replaceChildren();
+  }
 });
+$("#search").onclick = search;
+$("#news").onclick = () => {
+  $("#news").classList.add("read");
+  showPanel("Neuigkeiten", `<p>Neu hinzugefügt</p>${grid(latest)}`);
+};
+
+function selectSlide(index) {
+  slide = (index + highlights.length) % highlights.length;
+  $("#hero").innerHTML = hero();
+}
+
+let swipe;
+document.addEventListener("pointerdown", event => {
+  swipe = null;
+  if (event.pointerType !== "touch" || !event.isPrimary || event.target.closest("button")) return;
+  const area = event.target.closest("#hero, .preview");
+  if (area) swipe = { area, x: event.clientX, y: event.clientY, id: event.pointerId };
+});
+
+document.addEventListener("pointerup", event => {
+  if (swipe?.id !== event.pointerId) return;
+  const { area, x, y } = swipe;
+  swipe = null;
+  const dx = event.clientX - x;
+  if (Math.abs(dx) < 48 || Math.abs(dx) < 2 * Math.abs(event.clientY - y)) return;
+  const step = dx < 0 ? 1 : -1;
+  if (area.id === "hero") selectSlide(slide + step);
+  else area.querySelector(`[data-photo="${step}"]`)?.click();
+});
+
+document.addEventListener("click", event => {
+  const control = event.target.closest("button, a");
+  if (!control) return;
+  const data = control.dataset;
+  if (data.open) showDetail(byId(data.open));
+  if (data.save) toggleSaved(data.save);
+  if ("close" in data) control.closest("dialog").close();
+  if (control.matches("a")) {
+    panel.close();
+    if (control.hash === location.hash) window.scrollTo(0, 0);
+  }
+  if (data.step || data.slide) {
+    selectSlide(data.step ? slide + Number(data.step) : Number(data.slide));
+    if (event.detail === 0) {
+      const selector = data.step ? `[data-step="${data.step}"]` : `[data-slide="${slide}"]`;
+      $(selector).focus({preventScroll: true});
+    }
+  }
+});
+
+// Nur schließen, wenn der Klick außerhalb beginnt. Text markieren darf das Formular nicht verwerfen.
+for (const modal of [detail, panel]) {
+  const outside = event => {
+    if (event.target !== modal) return false;
+    const rect = modal.getBoundingClientRect();
+    return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
+  };
+  let pressed = false;
+  modal.addEventListener("pointerdown", event => pressed = outside(event));
+  modal.addEventListener("click", event => {
+    if (pressed && outside(event)) modal.close();
+  });
+}
+
+window.addEventListener("hashchange", () => {
+  detail.close();
+  panel.close();
+  render();
+  window.scrollTo(0, 0);
+});
+function updateHeader() {
+  $("header").classList.toggle("solid", window.scrollY > 24 || route() !== "startseite");
+}
+window.addEventListener("scroll", updateHeader, { passive: true });
+window.addEventListener("hashchange", updateHeader);
+$("#top").onclick = () => window.scrollTo({top: 0, behavior: "smooth"});
+updateHeader();

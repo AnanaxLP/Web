@@ -1,59 +1,53 @@
 <!doctype html>
 <html lang="de">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta
-      name="description"
-      content="VibesByAndrew sammelt Vlogs, ClassCraft, The Finals und weitere Videoprojekte an einem Ort."
-    />
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b0c0f">
+    <meta name="description" content="VibesByAndrew – Vlogs, Gaming und gemeinsame Erinnerungen.">
     <title>VibesByAndrew</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Bangers&family=Inter:wght@500;700;800;900&family=Pacifico&family=Permanent+Marker&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="style.css" />
+    <link rel="icon" href="assets/ananas.svg">
+    <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="assets/caveat.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="style.css">
+    <script defer src="config.js"></script>
+    <script defer src="vendor/supabase-2.120.0.js"></script>
+    <script defer src="catalog.js"></script>
+    <script defer src="script.js"></script>
+    <script defer src="auth.js"></script>
   </head>
   <body>
-    <header class="site-header" id="top">
-      <a class="brand" href="#startseite" aria-label="Zur Startseite">
-        <span class="brand-mark" aria-hidden="true">🍍</span>
-        <span>VibesByAndrew</span>
-      </a>
-
-      <nav class="nav-shell" aria-label="Hauptnavigation">
-        <button class="nav-current" id="navToggle" type="button" aria-expanded="false">
-          <span id="navCurrentLabel">Startseite</span>
-          <span class="chevron" aria-hidden="true"></span>
-        </button>
-        <div class="nav-menu" id="navMenu"></div>
-        <button class="icon-button" id="searchToggle" type="button" aria-label="Suche öffnen">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m21 21-4.35-4.35m1.35-5.15a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" />
-          </svg>
-        </button>
-      </nav>
-    </header>
-
-    <div class="search-panel" id="searchPanel" aria-hidden="true">
-      <div class="search-box" role="dialog" aria-modal="true" aria-label="Videosuche">
-        <button class="search-close" id="searchClose" type="button" aria-label="Suche schließen">×</button>
-        <label for="searchInput">Suche</label>
-        <input id="searchInput" type="search" placeholder="Projekt, Folge oder Zitat suchen..." />
-        <div class="search-results" id="searchResults"></div>
+    <section id="gate" aria-labelledby="gate-title">
+      <div class="brand"><img src="assets/ananas.svg" alt="">VibesByAndrew</div>
+      <div class="gate-copy">
+        <div class="eyebrow"><span></span>Nur für Freunde</div>
+        <h1 id="gate-title">Einen Moment …</h1>
+        <p id="gate-message" role="status">Zugang wird geprüft.</p>
+        <div class="actions" id="gate-actions"></div>
+        <noscript>Bitte aktiviere JavaScript für die Anmeldung.</noscript>
       </div>
-    </div>
-
-    <main id="app"></main>
-
-    <button class="to-top" id="toTop" type="button" aria-label="Nach oben">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="m6 15 6-6 6 6" />
-      </svg>
-    </button>
-
-    <script src="script.js"></script>
+    </section>
+    <header hidden>
+      <a class="brand" href="#startseite"><img src="assets/ananas.svg" alt="">VibesByAndrew</a>
+      <nav aria-label="Hauptnavigation">
+        <a href="#startseite">Startseite</a>
+        <a href="#vlogs">Vlogs</a>
+        <a href="#gaming">Gaming</a>
+        <a href="#timeline">Timeline</a>
+        <a href="#liste">Meine Liste</a>
+      </nav>
+      <div class="tools">
+        <button id="search" aria-label="Suche öffnen" data-icon="search"></button>
+        <button id="news" aria-label="Neuigkeiten" data-icon="bell"></button>
+        <button id="profile" aria-label="Profil öffnen">
+          <span class="avatar"></span><span data-icon="down"></span>
+        </button>
+      </div>
+    </header>
+    <main id="app" hidden></main>
+    <footer hidden><span>© VibesByAndrew</span><button id="top">Nach oben <span data-icon="up"></span></button></footer>
+    <dialog id="panel" aria-labelledby="heading"></dialog>
+    <dialog id="detail" aria-labelledby="title"></dialog>
+    <div role="status" id="toast"></div>
   </body>
 </html>
