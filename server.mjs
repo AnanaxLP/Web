@@ -19,6 +19,8 @@ createServer(async (req, res) => {
         "Content-Type": types[path.split(".").pop()],
         "Cache-Control": "no-store",
         "Referrer-Policy": "strict-origin-when-cross-origin",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
       });
       return res.end(file);
     } catch { /* Auch bei fehlenden Dateien 404 senden. */ }

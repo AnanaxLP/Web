@@ -367,6 +367,7 @@
   }
 
   function toggleSearch() {
+    if (!account) return; // Auf der Anmeldeseite gibt es nichts zu durchsuchen.
     if (panel?.open && $("#panel input[type='search']")) {
       panel.close();
     } else if (!detail?.open) {

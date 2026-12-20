@@ -189,15 +189,24 @@ async function editor({db, rows, login, admin, friend}) {
   await assert.rejects(rows(`update videos set hero_style='"text"'::jsonb where id='${id}'`), {code:"23514"});
   await db.exec("insert into home_rows(title,source_type,source_value,position,visible,max_items) values ('Reisen','category','reisen',5,true,6)");
 
+  await db.exec("update home_rows set visible=false where source_type='news'");
+  assert.equal((await rows("select id from home_rows")).length, 6, "admin should see hidden rows");
+
   await login(friend);
   assert.equal((await rows("select slug from categories")).length, 8);
-  assert.equal((await rows("select id from home_rows")).length, 6);
+  assert.equal((await rows("select id from home_rows")).length, 5);
+  assert.deepEqual(await rows("select id from home_rows where source_type='news' or not visible"), [], "hidden rows must stay private");
   const objs = (await rows("select name from storage.objects order by name")).map(r => r.name);
   assert(objs.includes(heroArt), "approved friend should see hero_cover_path for permitted video");
   await assert.rejects(rows("insert into categories(slug,name) values ('hack','Hack')"), denied);
   await assert.rejects(rows("insert into home_rows(title,source_type) values ('Hack','latest')"), denied);
   assert.deepEqual(await rows("update home_rows set visible=false returning id"), []);
   assert.deepEqual(await rows("update videos set featured=false returning id"), []);
+  for (const status of ["pending", "blocked", "approved"]) {
+    await db.exec(`reset role; update members set status='${status}' where id='${friend}'`);
+    await login(friend);
+    assert.equal((await rows("select id from home_rows")).length, status === "approved" ? 5 : 0, status);
+  }
 
   await db.exec("reset role; set role anon");
   for (const table of ["categories","home_rows"]) await assert.rejects(rows("select * from " + table), denied);
@@ -240,6 +249,55 @@ async function collections({db, rows, login, admin, friend}) {
   await db.exec(sql("editor"));
   await login(friend);
   assert((await rows("select name from storage.objects")).some(r => r.name === art), "collection art must stay readable after re-running editor.sql");
+  // Dasselbe gilt für studio.sql nach editor.sql und collections.sql.
+  await db.exec("reset role");
+  await db.exec(sql("studio"));
+  await login(friend);
+  const kept = (await rows("select name from storage.objects")).map(r => r.name);
+  assert(kept.includes(art), "collection art must stay readable after re-running studio.sql");
+  assert(kept.some(n => n.endsWith("22222222-2222-4222-8222-222222222222.webp")), "hero_cover_path must stay readable after re-running studio.sql");
+
+  // Eine Sammlung ohne eigene Tags verrät sich erst, wenn eine Folge für das Konto sichtbar ist.
+  await login(admin);
+  const [{id: secret}] = await rows("insert into video_tags(name) values ('Geheim') returning id");
+  await db.exec(`insert into audience_groups(name,member_ids,all_except,denied)
+    values ('Alles außer Geheim',array['${friend}']::uuid[],true,array['${secret}']::uuid[])`);
+  const [{id: locked}] = await rows(`insert into videos(title,youtube_id,tag_ids)
+    values ('Gesperrt','ggggggggggg',array['${secret}']::uuid[]) returning id`);
+  const [{id: plan}] = await rows("insert into videos(title,event_date) values ('Geplant','2027-01-01') returning id");
+  const [{id: hidden}] = await rows("insert into collections(title) values ('Überraschung') returning id");
+  const hiddenArt = `collections/${hidden}/44444444-4444-4444-8444-444444444444.webp`;
+  await db.exec(`insert into storage.objects(bucket_id,name) values ('video-thumbnails','${hiddenArt}');
+    update collections set cover_path='${hiddenArt}' where id='${hidden}'`);
+  const addItem = async video => {
+    await login(admin);
+    await db.exec(`insert into collection_items(collection_id,video_id) values ('${hidden}','${video}')`);
+  };
+  const visible = async () => {
+    await login(friend);
+    return [(await rows(`select id from collections where id='${hidden}'`)).length,
+      (await rows(`select video_id from collection_items where collection_id='${hidden}'`)).map(r => r.video_id),
+      (await rows("select name from storage.objects")).some(r => r.name === hiddenArt)];
+  };
+  assert.deepEqual(await visible(), [0, [], false], "empty collection must stay private");
+  await addItem(locked);
+  assert.deepEqual(await visible(), [0, [], false], "collection with only a blocked episode must stay private");
+  await addItem(plan);
+  assert.deepEqual(await visible(), [0, [], false], "a planned video must not reveal the collection");
+  await login(admin);
+  assert.equal((await rows("select id from collections")).length, 2, "admin should see every collection");
+  assert.equal((await rows("select id from collection_items")).length, 3);
+  await addItem(vid);
+  const [count, items, artVisible] = await visible();
+  assert.equal(count, 1, "collection should appear with its first visible episode");
+  assert.deepEqual(items.sort(), [plan, vid].sort(), "blocked episodes must stay private");
+  assert(artVisible, "cover should be readable with the collection");
+  // Eigene Tags der Sammlung gelten weiterhin zusätzlich.
+  await login(admin);
+  await db.exec(`update collections set tag_ids=array['${secret}']::uuid[] where id='${hidden}'`);
+  assert.deepEqual(await visible(), [0, [], false], "collection tags still apply");
+  await db.exec("reset role; set role anon");
+  await assert.rejects(rows(`select vibes_private.can_view_collection('${hidden}','{}')`), denied);
 }
 
 async function test() {
@@ -304,6 +362,10 @@ async function test() {
     await login(admin);
     assert.equal((await rows("select * from members")).length, 2);
     assert.deepEqual(await rows("update members set status='approved' returning id"), [{id:friend}]);
+    // Eine spätere Änderung im Auth-Konto überschreibt weder Freigabe-Adresse noch Status.
+    await db.exec(`reset role; update auth.users set email='neu@example.test' where id='${friend}'`);
+    assert.deepEqual(await rows(`select email, status from members where id='${friend}'`),
+      [{email:"friend@example.test",status:"approved"}]);
     await login(friend);
     await assert.rejects(rows(add), {code:"42501"});
     assert.equal((await rows("select * from videos")).length, 1);
@@ -324,7 +386,7 @@ async function test() {
     await editor({db, rows, login, admin, friend});
     console.log("OK: Website-Editor (Kategorien, Startseiten-Zeilen, Im Fokus, Schrift-Presets, Fokus-Coverart)");
     await collections({db, rows, login, admin, friend});
-    console.log("OK: Sammlungen (RLS, Folgen, Coverart & Wiederholbarkeit mit editor.sql)");
+    console.log("OK: Sammlungen (RLS, nur mit sichtbarer Folge, Coverart & Wiederholbarkeit mit editor.sql und studio.sql)");
   } finally { await db.close(); }
 }
 test().catch(error => { console.error(error.message); process.exitCode = 1; });

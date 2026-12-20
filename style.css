@@ -279,6 +279,8 @@ nav a[aria-current]::after {
 }
 .meta { gap: .85em; font-size: .86em; color: #f0efef; font-weight: 560 }
 .meta b { font-size: .76em; border: 1px solid #ffffff96; padding: .08em .38em; line-height: 1.24; border-radius: 4px }
+[data-length] { display: contents }
+.length-reader { position: fixed; left: -9999px; width: 200px; height: 200px }
 i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .7 }
 .hero-copy p { margin: 1.12em 0 1.65em; color: #e3e3e4; max-width: 26.5em; line-height: 1.55; font-weight: 440 }
 .actions { gap: .8em }
@@ -503,10 +505,7 @@ input { outline: none; width: 100%; min-width: 0 }
   display: grid;
   grid-template-rows: var(--header) 1fr;
   padding-inline: var(--gutter);
-  background:
-    linear-gradient(90deg, #090a0efa, #090a0eb8 33%, transparent 68%),
-    linear-gradient(0deg, #090a0ee6, transparent 48%, #090a0e44),
-    url("assets/schweden.webp") 59% center / cover no-repeat;
+  background: radial-gradient(ellipse 90% 110% at 100% 0%, #24262f, #14151a 45%, var(--bg) 80%);
 }
 .gate-copy { align-self: center; max-width: min(46vw, 680px); padding: 48px 0 calc(48px + var(--header)) }
 .gate-copy h1 { margin: .25em 0; font-size: clamp(42px, 5vw, 90px); letter-spacing: -.065em; line-height: 1.08; overflow-wrap: anywhere }
@@ -522,13 +521,8 @@ input { outline: none; width: 100%; min-width: 0 }
 .member .actions { margin-top: 10px }
 .member .action, .profile-actions .action { font-size: 14px; padding: 0 16px; flex: none }
 @media (max-width: 760px) {
-  #gate {
-    grid-template-rows: 76px 1fr;
-    background:
-      linear-gradient(0deg, var(--bg) 32%, #0b0c0fc9 50%, transparent 78%, #0b0c0fb8),
-      url("assets/schweden.webp") 78% top / auto 70% no-repeat;
-  }
-  .gate-copy { align-self: end; padding: 30vh 0 10vh; max-width: 100%; min-width: 0 }
+  #gate { grid-template-rows: 76px 1fr }
+  .gate-copy { padding: 32px 0 108px; max-width: 100%; min-width: 0 }
   .gate-copy h1 { font-size: clamp(34px, 9.4vw, 58px) }
   #gate-actions .action { flex: auto; padding-inline: 16px }
 }

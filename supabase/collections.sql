@@ -1,6 +1,5 @@
 -- Sammlungen: Serien und Projekte mit Coverart, Banner und Folgenliste.
 -- Einmal nach studio.sql im Supabase SQL Editor ausführen, vor oder nach editor.sql. Wiederholbar.
--- Nach einem erneuten studio.sql auch dieses Skript wiederholen, damit die Sammlungsbilder lesbar bleiben.
 begin;
 
 do $$
@@ -68,12 +67,25 @@ alter table public.collection_items enable row level security;
 revoke all on public.collections, public.collection_items from public, anon, authenticated;
 grant select, insert, update, delete on public.collections, public.collection_items to authenticated;
 
+-- Eine Sammlung ist erst lesbar, wenn das Konto mindestens eine veröffentlichte Folge sehen darf.
+-- security definer, weil collection_items und collections sich sonst gegenseitig prüfen würden.
+create or replace function vibes_private.can_view_collection(cid uuid, tags uuid[]) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select vibes_private.can_view(tags) and exists (
+    select 1 from public.collection_items i join public.videos v on v.id = i.video_id
+    where i.collection_id = cid and v.youtube_id is not null and vibes_private.can_view(v.tag_ids)
+  );
+$$;
+revoke all on function vibes_private.can_view_collection(uuid, uuid[]) from public, anon, authenticated;
+grant execute on function vibes_private.can_view_collection(uuid, uuid[]) to authenticated;
+
+-- Admins sehen über admin_collections auch leere Sammlungen.
 drop policy if exists admin_collections on public.collections;
 create policy admin_collections on public.collections for all to authenticated
   using ((select vibes_private.is_admin())) with check ((select vibes_private.is_admin()));
 drop policy if exists collection_access on public.collections;
 create policy collection_access on public.collections for select to authenticated
-  using (vibes_private.can_view(tag_ids));
+  using (vibes_private.can_view_collection(id, tag_ids));
 
 -- Beide Unterabfragen laufen mit den Rechten des Kontos. Eine Folge ist deshalb nur
 -- sichtbar, wenn sowohl die Sammlung als auch das Video freigegeben ist.

@@ -97,7 +97,7 @@ function setCategories(list) {
 }
 
 function setHomeRows(list) {
-  const source = Array.isArray(list) && list.length ? list : defaultHomeRows;
+  const source = Array.isArray(list) ? list : defaultHomeRows; // Leer heißt, dass alle Zeilen ausgeblendet sind.
   homeRows = [...source].map((row, index) => ({
     id: row.id,
     title: row.title,
@@ -192,8 +192,9 @@ let milestones = exampleMilestones;
 const byId = id => catalog.find(video => video.id === id);
 const withoutHd = new Set(); // Videos, für die YouTube kein HD-Bild hat
 const thumbnail = id => `https://i.ytimg.com/vi/${id}/${withoutHd.has(id) ? "hqdefault" : "hq720"}.jpg`;
-const photo = name => !name ? "" : name.startsWith("https:") || name.startsWith("blob:") ? name :
-  name.startsWith("yt:") ? thumbnail(name.slice(3)) : `assets/${name}.webp`;
+// Nur https- und blob-Adressen, YouTube-Bilder und einfache Dateinamen aus assets/ sind erlaubt.
+const photo = name => !name ? "" : /^(https:\/\/|blob:)/.test(name) ? name :
+  name.startsWith("yt:") ? thumbnail(name.slice(3)) : /^[a-z0-9-]+$/.test(name) ? `assets/${name}.webp` : "";
 const rowCover = row => row.thumbnail_url || "yt:" + row.youtube_id;
 const year = video => video.year || (video.date ? video.date.slice(0, 4) : "");
 const gaming = video => categoryGroup(video.project) === "gaming";
@@ -208,7 +209,7 @@ const escapeText = text => String(text ?? "").replaceAll("&", "&amp;").replaceAl
 // Ist ein eigenes Bild nicht abrufbar, erscheint wieder das YouTube-Bild.
 function coverImage(video, attributes = "") {
   const fallback = video.cover?.startsWith("https:") && video.youtube
-    ? `data-fallback="${thumbnail(video.youtube)}"` : "";
+    ? `data-fallback="${escapeText(thumbnail(video.youtube))}"` : "";
   return `<img src="${escapeText(photo(video.cover))}" ${fallback} ${attributes} alt="">`;
 }
 
@@ -323,10 +324,9 @@ function heroContentHtml(video, { preview = false, styleOverride = null, backdro
   const style = normalizeHeroStyle(styleOverride ?? video.heroStyle, video);
   const displayName = style.title || rawName;
   const titleHtml = renderHeroTitleHtml(displayName, style);
-  const eyebrowText = style.eyebrow || "Im Fokus";
   const minutes = (video.duration || "").split(":")[0];
   const metaHtml = video.youtube
-    ? [escapeText(categoryLabel(video.project)), ...extra.map(escapeText)].filter(Boolean).join("<i></i>")
+    ? [escapeText(categoryLabel(video.project)), ...extra.map(escapeText)].filter(Boolean).join("<i></i>") + lengthHtml(video.youtube)
     : `${year(video)}<i></i>${minutes} Min.<i></i>${escapeText(slide ? categoryLabel(video.project) : "Reisevlog")} <b>HD</b>`;
   const classes = [
     `hero-style-${style.title_style}`,
@@ -337,7 +337,7 @@ function heroContentHtml(video, { preview = false, styleOverride = null, backdro
   return `
     ${heroBackdropImage(video, imgAttrs, backdropSrc, positionOverride)}
     <div class="hero-copy" style="--hero-accent:${style.color}">
-      <div class="eyebrow"><span></span>${escapeText(eyebrowText)}</div>
+      ${style.eyebrow ? `<div class="eyebrow"><span></span>${escapeText(style.eyebrow)}</div>` : ""}
       <h1 class="${classes}">${titleHtml}</h1>
       <div class="meta">${metaHtml}</div>
       <p>${escapeText(video.description || "")}</p>
@@ -353,6 +353,7 @@ function heroContentHtml(video, { preview = false, styleOverride = null, backdro
 function hero() {
   if (!highlights.length) return "";
   if (slide >= highlights.length) slide = 0;
+  readLengths(highlights.map(video => video.youtube));
   const video = highlights[slide];
   const adminQuickEdit = account?.is_admin && studio.editorReady
     ? `<button class="hero-edit-btn" data-edit-hero="${video.id}" title="Titel, Schrift und Coverart für „Im Fokus“ bearbeiten">${icon("sparkles")}<span>Fokus bearbeiten</span></button>`
@@ -582,6 +583,91 @@ function loadPlayerApi() {
     });
   }
   return playerApi;
+}
+
+// YouTube nennt die Videolänge nur im Player. Ein unsichtbarer Player lädt die Videos dafür,
+// ohne sie abzuspielen. Die Längen bleiben im Arbeitsspeicher und enden mit der Sitzung.
+try {
+  localStorage.removeItem("vibes-lengths"); // Eine frühere Fassung hat hier YouTube-IDs abgelegt.
+} catch { /* Ohne Speicher gibt es nichts aufzuräumen. */ }
+let lengths = {};
+let lengthQueue = [];
+const askedLengths = new Set(); // Pro Sitzung jedes Video nur einmal abfragen.
+let readingLengths = false;
+let lengthPlayer = null;
+let lengthBox = null;
+let lengthRunId = 0; // Ein gestoppter Durchlauf darf nichts mehr eintragen.
+
+function lengthText(seconds) {
+  if (seconds < 60) return Math.round(seconds) + " Sek.";
+  const minutes = Math.round(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  return [hours && hours + " Std.", minutes % 60 && minutes % 60 + " Min."].filter(Boolean).join(" ");
+}
+
+function lengthHtml(id) {
+  const seconds = Number(lengths[id]);
+  return `<span data-length="${id}" ${seconds > 0 ? "" : "hidden"}><i></i><span>${seconds > 0 ? lengthText(seconds) : ""}</span></span>`;
+}
+
+async function readLengths(ids) {
+  lengthQueue = [...new Set(ids)].filter(id => id && !lengths[id] && !askedLengths.has(id));
+  if (readingLengths || !lengthQueue.length) return;
+  readingLengths = true;
+  const runId = ++lengthRunId;
+  try {
+    const YT = await loadPlayerApi();
+    if (runId !== lengthRunId) return;
+    lengthBox = document.createElement("div");
+    lengthBox.className = "length-reader";
+    lengthBox.inert = true;
+    lengthBox.append(document.createElement("div"));
+    document.body.append(lengthBox);
+    await new Promise((resolve, reject) => {
+      setTimeout(reject, 10000);
+      lengthPlayer = new YT.Player(lengthBox.firstChild, {
+        host: "https://www.youtube-nocookie.com", width: 200, height: 200,
+        playerVars: { origin: location.origin }, events: { onReady: resolve },
+      });
+    });
+    if (runId !== lengthRunId) return;
+    while (lengthQueue.length) {
+      const id = lengthQueue.shift();
+      askedLengths.add(id);
+      lengthPlayer.cueVideoById(id);
+      for (let i = 0; i < 25; i++) {
+        await new Promise(resolve => setTimeout(resolve, 200));
+        if (runId !== lengthRunId) return;
+        const seconds = lengthPlayer.getVideoData()?.video_id === id ? lengthPlayer.getDuration() : 0;
+        if (!(seconds > 0)) continue;
+        lengths[id] = seconds;
+        document.querySelectorAll(`[data-length="${id}"]`).forEach(el => {
+          el.lastElementChild.textContent = lengthText(seconds);
+          el.hidden = false;
+        });
+        break;
+      }
+    }
+  } catch { /* Ohne YouTube bleibt die Länge weg. */ }
+  finally {
+    if (runId === lengthRunId) closeLengthPlayer();
+  }
+}
+
+function closeLengthPlayer() {
+  lengthRunId++;
+  try { lengthPlayer?.destroy?.(); } catch { /* Ignorieren */ }
+  lengthBox?.remove();
+  lengthPlayer = lengthBox = null;
+  readingLengths = false;
+}
+
+// Beim Abmelden, Kontowechsel oder Sperren: Player sofort beenden und alle YouTube-IDs vergessen.
+function stopLengthReader() {
+  closeLengthPlayer();
+  lengths = {};
+  lengthQueue = [];
+  askedLengths.clear();
 }
 
 function stopPlayer() {

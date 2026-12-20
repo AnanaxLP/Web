@@ -11,6 +11,7 @@
   let checking = false;
   let signedIn = false;
   let changeVersion = 0;
+  let shownCollections = new Set(); // Zuletzt gezeigte Sammlungen, um entzogenen Zugriff zu erkennen.
 
   function action(label, run, primary = false) {
     const button = document.createElement("button");
@@ -27,8 +28,11 @@
     return button;
   }
 
+  const collectionIds = () => new Set(window.vibesCollections?.getAll?.().map(collection => collection.id));
+
   function resetSession(keepCollections = false) {
     account = null;
+    stopLengthReader();
     saved.clear();
     videoRows = [];
     studio = emptyStudio();
@@ -62,7 +66,7 @@
 
   // Der Bucket ist privat. Freigeschaltete Konten bekommen befristete Bildadressen.
   const images = () => client.storage.from("video-thumbnails");
-  const imageHours = 6;
+  const imageHours = 2;
 
   async function signUrls(paths) {
     const unique = [...new Set((paths || []).filter(Boolean))];
@@ -107,6 +111,7 @@
     setVideos(rows, member.preview);
     account = member;
     saved = readList();
+    shownCollections = collectionIds();
     gate.hidden = true;
     $("header").hidden = app.hidden = $("footer").hidden = false;
     render();
@@ -196,7 +201,9 @@
       ? await window.vibesCollections.commitState(colState, { signUrls: async p => (await signUrls(p)) || new Map(), renew: renew || !same, sameAccount: same })
       : { changed: false };
     if (request !== revision || version !== changeVersion) return;
-    const changed = baseChanged || Boolean(colCommit?.changed);
+    const nextCollections = collectionIds();
+    const lostCollection = [...shownCollections].some(id => !nextCollections.has(id));
+    const changed = baseChanged || Boolean(colCommit?.changed) || lostCollection;
     if (!changed && !renew) return;
     for (const row of rows) {
       const old = previous.get(row.id);
@@ -213,13 +220,15 @@
     if (request !== revision || version !== changeVersion) return;
     if (!same) return enter(member, rows, next, { keepCollections: Boolean(colState) });
     const visible = new Set(rows.map(row => row.id));
-    const lostAccess = videoRows.some(row => !visible.has(row.id));
+    const lostAccess = lostCollection || videoRows.some(row => !visible.has(row.id));
     if (lostAccess) {
-      detail.close();
-      detail.replaceChildren();
-      panel.close();
-      panel.replaceChildren();
+      window.vibesStopCardPreview?.();
+      for (const modal of [detail, panel, $("#collection-modal")].filter(Boolean)) {
+        modal.close();
+        modal.replaceChildren();
+      }
     }
+    shownCollections = nextCollections;
     const currentSlide = slide;
     studio = next;
     videoRows = rows;
@@ -537,7 +546,7 @@ ${escapeText(row.description || "")}</textarea></label>
               <input name="heroTitle" maxlength="150" value="${escapeText(state.style.title)}" placeholder="${escapeText(video.title.split(" | ")[0])}">
             </label>
             <label>Kopfzeile (Eyebrow)
-              <input name="heroEyebrow" maxlength="40" value="${escapeText(state.style.eyebrow)}" placeholder="Im Fokus">
+              <input name="heroEyebrow" maxlength="40" value="${escapeText(state.style.eyebrow)}" placeholder="Leer = keine Kopfzeile">
             </label>
           </div>
 
@@ -792,7 +801,7 @@ ${escapeText(row.description || "")}</textarea></label>
         if (pickedHero) {
           uploading = true;
           const path = `${id}/${crypto.randomUUID()}.${pickedHero.type === "image/webp" ? "webp" : "jpg"}`;
-          const upload = await images().upload(path, pickedHero, { contentType: pickedHero.type, cacheControl: "31536000" });
+          const upload = await images().upload(path, pickedHero, { contentType: pickedHero.type, cacheControl: "3600" });
           if (upload.error) throw upload.error;
           uploading = false;
           patch.hero_cover_path = path;
@@ -949,7 +958,7 @@ ${escapeText(row.description || "")}</textarea></label>
         if (picked) {
           uploading = true;
           const path = `${id}/${crypto.randomUUID()}.${picked.type === "image/webp" ? "webp" : "jpg"}`;
-          const upload = await images().upload(path, picked, { contentType: picked.type, cacheControl: "31536000" });
+          const upload = await images().upload(path, picked, { contentType: picked.type, cacheControl: "3600" });
           if (upload.error) throw upload.error;
           uploading = false;
           patch.thumbnail_path = path;
@@ -984,8 +993,10 @@ ${escapeText(row.description || "")}</textarea></label>
   async function focusToggle(id, add) {
     const row = videoRows.find(v => v.id === id);
     if (!row || !account?.is_admin || !studio.editorReady) return;
+    const owner = account;
     const patch = add ? { featured: true, featured_order: nextFeaturedOrder() } : { featured: false };
     const { data, error } = await client.from("videos").update(patch).eq("id", id).select().single();
+    if (owner !== account) return;
     if (error) return notify("Änderung fehlgeschlagen");
     data.thumbnail_url = row.thumbnail_url;
     data.hero_cover_url = row.hero_cover_url;
@@ -995,6 +1006,7 @@ ${escapeText(row.description || "")}</textarea></label>
 
   async function focusMove(id, delta) {
     if (!account?.is_admin || !studio.editorReady) return;
+    const owner = account;
     const pinned = videoRows.filter(r => r.youtube_id && r.featured)
       .sort((a, b) => (Number(a.featured_order) || 0) - (Number(b.featured_order) || 0) || b.created_at.localeCompare(a.created_at));
     const idx = pinned.findIndex(r => r.id === id);
@@ -1005,6 +1017,7 @@ ${escapeText(row.description || "")}</textarea></label>
       client.from("videos").update({ featured_order: pos }).eq("id", r.id).select().single()
     );
     const results = await Promise.all(updates);
+    if (owner !== account) return;
     if (results.some(r => r.error)) return notify("Reihenfolge konnte nicht gespeichert werden");
     for (const res of results) {
       const old = videoRows.find(v => v.id === res.data.id);
@@ -1019,6 +1032,7 @@ ${escapeText(row.description || "")}</textarea></label>
 
   async function rowMove(id, delta) {
     if (!account?.is_admin || !studio.editorReady) return;
+    const owner = account;
     const rows = [...studio.homeRows].sort((a, b) => (Number(a.position) || 0) - (Number(b.position) || 0));
     const idx = rows.findIndex(r => r.id === id);
     const target = idx + delta;
@@ -1027,6 +1041,7 @@ ${escapeText(row.description || "")}</textarea></label>
     const results = await Promise.all(rows.map((r, pos) =>
       client.from("home_rows").update({ position: pos }).eq("id", r.id).select().single()
     ));
+    if (owner !== account) return;
     if (results.some(r => r.error)) return notify("Reihenfolge konnte nicht gespeichert werden");
     for (const res of results) applyChange("home_rows", res.data);
     notify("Zeilenreihenfolge gespeichert");
@@ -1035,7 +1050,9 @@ ${escapeText(row.description || "")}</textarea></label>
   async function rowToggle(id) {
     const row = studio.homeRows.find(r => r.id === id);
     if (!row || !account?.is_admin || !studio.editorReady) return;
+    const owner = account;
     const { data, error } = await client.from("home_rows").update({ visible: !row.visible }).eq("id", id).select().single();
+    if (owner !== account) return;
     if (error) return notify("Zeile konnte nicht geändert werden");
     applyChange("home_rows", data);
     notify(data.visible ? "Zeile eingeblendet" : "Zeile ausgeblendet");
@@ -1043,6 +1060,7 @@ ${escapeText(row.description || "")}</textarea></label>
 
   async function categoryMove(slug, delta) {
     if (!account?.is_admin || !studio.editorReady) return;
+    const owner = account;
     const cats = [...studio.categories].sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0) || a.name.localeCompare(b.name, "de"));
     const idx = cats.findIndex(c => c.slug === slug);
     const target = idx + delta;
@@ -1051,13 +1069,16 @@ ${escapeText(row.description || "")}</textarea></label>
     const results = await Promise.all(cats.map((c, pos) =>
       client.from("categories").update({ sort_order: pos }).eq("slug", c.slug).select().single()
     ));
+    if (owner !== account) return;
     if (results.some(r => r.error)) return notify("Reihenfolge konnte nicht gespeichert werden");
     for (const res of results) applyChange("categories", res.data);
     notify("Kategorie-Reihenfolge gespeichert");
   }
 
   async function reassignCategory(oldSlug, newSlug) {
+    const owner = account;
     const res = await client.from("videos").update({ project: newSlug }).eq("project", oldSlug).select();
+    if (owner !== account) return;
     if (res.error) throw new Error("Videos konnten nicht verschoben werden.");
     for (const updated of (res.data || [])) {
       const old = videoRows.find(v => v.id === updated.id);
@@ -1185,7 +1206,11 @@ ${escapeText(row.description || "")}</textarea></label>
     images,
     removeImage,
     signUrls: async paths => (await signUrls(paths)) || new Map(),
-    onCollectionsChanged: () => { changeVersion++; render(); },
+    onCollectionsChanged: () => {
+      changeVersion++;
+      shownCollections = collectionIds();
+      render();
+    },
     openHeroEditor: id => editHero(id),
     openVideoEditor: id => editVideo(id),
   };
@@ -1212,9 +1237,12 @@ ${escapeText(row.description || "")}</textarea></label>
     const code = params.get("code");
     if (code || params.has("error") || location.hash.startsWith("#error=")) {
       history.replaceState(null, "", baseUrl);
-      if (!code) return welcome("Anmeldung abgebrochen. Du kannst es erneut versuchen.");
-      const { error } = await client.auth.exchangeCodeForSession(code);
-      if (error) return welcome("Die Anmeldung ist abgelaufen. Bitte starte sie im selben Browser erneut.");
+      const failed = !code || (await client.auth.exchangeCodeForSession(code)).error;
+      // Ein fremder oder alter Link darf eine bestehende Anmeldung nicht unterbrechen.
+      if (failed && !(await client.auth.getSession()).data.session) {
+        return welcome(code ? "Die Anmeldung ist abgelaufen. Bitte starte sie im selben Browser erneut."
+          : "Anmeldung abgebrochen. Du kannst es erneut versuchen.");
+      }
     }
     client.auth.onAuthStateChange(event => {
       if (event === "SIGNED_OUT") {
@@ -1230,7 +1258,7 @@ ${escapeText(row.description || "")}</textarea></label>
       if (!document.hidden && !checking && signedIn) checkAccess();
     };
     document.addEventListener("visibilitychange", refresh);
-    setInterval(refresh, 30000);
+    setInterval(refresh, 90000);
   }
 
   start().catch(() => showGate("Anmeldung nicht verfügbar",

@@ -425,9 +425,12 @@ function checkFields(name, options, selected = []) {
   return options.map(option => `<label class="tick"><input type="checkbox" name="${name}" value="${escapeText(option.id)}"
     ${selected.includes(option.id) ? "checked" : ""}>${escapeText(option.name)}</label>`).join("");
 }
+// Im Dashboard gelöschte Tags bleiben angehakt sichtbar, damit Speichern sie nicht still entfernt.
+const tagOptions = (selected = []) => [...studio.tags, ...selected
+  .filter(id => !studio.tags.some(tag => tag.id === id)).map(id => ({ id, name: "Gelöschter Tag" }))];
 function tagsField(row) {
   return `<fieldset><legend>Tags & Sichtbarkeit</legend>
-    <div class="checks">${checkFields("tags", studio.tags, row.tag_ids) || "Lege zuerst unter „Tags & Gruppen“ einen Tag an."}</div>
+    <div class="checks">${checkFields("tags", tagOptions(row.tag_ids), row.tag_ids) || "Lege zuerst unter „Tags & Gruppen“ einen Tag an."}</div>
     <small>Ohne Tags auch für Konten ohne Gruppe sichtbar. Mit Tags gelten die Gruppenregeln.</small></fieldset>`;
 }
 const dateFields = (row, plan) => `<div class="date-fields">
@@ -453,9 +456,9 @@ function groupFields(row) {
     "Noch keine weiteren Konten."}</div><small>Die Kontofreigabe bleibt separat erforderlich.</small></fieldset>
     <label>Zugriff<select name="mode"><option value="only">Nur ausgewählte Tags</option>
       <option value="except" ${row.all_except ? "selected" : ""}>Alle außer gesperrten Tags</option></select></label>
-    <fieldset data-allow><legend>Erlauben</legend><div class="checks">${checkFields("allow", studio.tags, row.allowed) ||
+    <fieldset data-allow><legend>Erlauben</legend><div class="checks">${checkFields("allow", tagOptions(row.allowed), row.allowed) ||
       "Noch keine Tags."}</div><small>Ohne Auswahl gibt diese Gruppe keine Inhalte frei. Unmarkierte Inhalte sind ausgeschlossen.</small></fieldset>
-    <fieldset><legend>Immer sperren</legend><div class="checks">${checkFields("deny", studio.tags, row.denied) ||
+    <fieldset><legend>Immer sperren</legend><div class="checks">${checkFields("deny", tagOptions(row.denied), row.denied) ||
       "Noch keine Tags."}</div><small>Eine Sperre hat Vorrang, auch bei mehreren Gruppen. „Alle außer“ erlaubt auch neue Tags und Inhalte ohne Tags.</small></fieldset>`;
 }
 function postFields(kind, row) {
@@ -522,6 +525,7 @@ function openCategoryEditor(row, { client, applyChange, reassignCategory }) {
       buttons.forEach(b => b.disabled = true);
       if (remove) {
         if (usedCount > 0) await reassignCategory(row.slug, reassignTo.value);
+        if (owner !== account) return;
         const res = await client.from("categories").delete().eq("slug", row.slug).select().single();
         if (res.error) throw new Error("Kategorie konnte nicht gelöscht werden.");
         if (owner !== account) return;

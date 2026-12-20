@@ -137,9 +137,10 @@ drop policy if exists admin_categories on public.categories;
 create policy admin_categories on public.categories for all to authenticated
   using ((select vibes_private.is_admin())) with check ((select vibes_private.is_admin()));
 
+-- Ausgeblendete Zeilen liefert die Datenbank nur an Admins (admin_home_rows).
 drop policy if exists approved_home_rows_read on public.home_rows;
 create policy approved_home_rows_read on public.home_rows for select to authenticated
-  using (exists (
+  using (visible and exists (
     select 1 from public.members
     where id = (select auth.uid()) and status = 'approved'
   ));

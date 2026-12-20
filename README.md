@@ -19,6 +19,22 @@ Nach der Einrichtung über das Profil **+ Video hinzufügen** wählen. YouTube-L
 
 **Update für bestehende Projekte** · Wenn Bearbeiten und eigene Thumbnails eingerichtet sind, genügt [supabase/studio.sql](supabase/studio.sql). Den gesamten Inhalt als neue Abfrage im Supabase SQL Editor ausführen und die Seite neu laden. Das Skript ist wiederholbar. Es übernimmt bestehende Videos ohne Tags und ohne Ereignisdatum. Konten und Freigaben bleiben erhalten. Die Verwaltung ist unter **Profilbild → Verwaltung** oder [#verwalten](http://localhost:4187/#verwalten) erreichbar.
 
+**Sicherheitsupdate für bestehende Projekte** · [studio.sql](supabase/studio.sql), [editor.sql](supabase/editor.sql) und [collections.sql](supabase/collections.sql) nacheinander noch einmal im SQL Editor ausführen. Leere oder vollständig gesperrte Sammlungen und ausgeblendete Startseiten-Zeilen liefert die Datenbank danach nur noch an Admins. `setup.sql` ist nicht wiederholbar. Damit eine spätere E-Mail-Änderung im Auth-Konto die freigegebene Adresse nicht überschreibt, zusätzlich einmal ausführen:
+
+```sql
+create or replace function vibes_private.sync_member() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.raw_app_meta_data ->> 'provider' = 'google'
+     and new.email_confirmed_at is not null and new.email is not null then
+    insert into public.members (id, email) values (new.id, new.email)
+    on conflict (id) do nothing;
+  end if;
+  return new;
+end;
+$$;
+```
+
 ### Wer kann welche Inhalte sehen?
 
 1. Unter **Tags & Gruppen** Tags erstellen, z. B. „Vlogs“ und „Familienvlog“. Der Name der Videokategorie vergibt keinen Tag. Über das Stiftsymbol lassen sich Tags umbenennen.
@@ -35,7 +51,7 @@ Nach der Einrichtung über das Profil **+ Video hinzufügen** wählen. YouTube-L
 | Mehrere Gruppen | Freigaben ergänzen sich. Jede ausdrückliche Sperre hat Vorrang. |
 | Admin | Alle |
 
-Nach Entfernen der letzten Gruppe gilt wieder „ohne Gruppe“. Die Datenbank prüft die Sichtbarkeit beim Abruf. Die Website prüft den Katalog bei der Rückkehr in den Tab und bei sichtbarer Seite alle 30 Sekunden. Bereits bekannte YouTube-Links bleiben nutzbar. Signierte Bildadressen laufen nach spätestens sechs Stunden ab. Die lokale Designvorschau enthält ausschließlich Beispiele. Ein leeres angemeldetes Konto bekommt keine Beispielvideos.
+Nach Entfernen der letzten Gruppe gilt wieder „ohne Gruppe“. Die Datenbank prüft die Sichtbarkeit beim Abruf. Die Website prüft den Katalog bei der Rückkehr in den Tab und bei sichtbarer Seite alle 90 Sekunden. Bereits bekannte YouTube-Links bleiben nutzbar. Die Website fordert Bildadressen mit zwei Stunden Laufzeit an, siehe [Rechte und Grenzen](#rechte-und-grenzen). Die lokale Designvorschau enthält ausschließlich Beispiele. Ein leeres angemeldetes Konto bekommt keine Beispielvideos.
 
 ### Website-Editor: Im Fokus, Kategorien & Startseiten-Zeilen
 
@@ -43,7 +59,7 @@ Nach [supabase/studio.sql](supabase/studio.sql) zusätzlich [supabase/editor.sql
 
 - **Im Fokus**: Wähle aus, welche Videos im großen Startbild erscheinen, ändere ihre Reihenfolge, passe Schriftart, Größe, Akzentfarbe und einzelne Wörter (z. B. „Vlog“ im Schweden-Vlog-Stil oder weitere Presets) mit Live-Vorschau an und hinterlege ein eigenes **Fokus-Coverart**, ohne das normale Video-Thumbnail zu verändern.
 - **Kategorien & Zeilen**: Bestimme per Hoch/Runter-Pfeilen, in welcher Zeile *Gaming*, *Vlogs*, *Neu hinzugefügt*, *Sammlungen*, einzelne Kategorien oder *News* stehen, blende Zeilen ein/aus und erstelle, benenne um oder lösche eigene Kategorien.
-- **Sammlungen** ([supabase/collections.sql](supabase/collections.sql)): Fasse Serien und Projekte (z. B. *ClassCraft 2*) mit eigenem Coverart, Banner, Beschreibung, Badge, Folgen-Reihenfolge und Tags zusammen. Ein Klick öffnet eine Netflix-artige Serien-Vorschau mit direktem Start der einzelnen Folgen. Wird [supabase/studio.sql](supabase/studio.sql) später noch einmal ausgeführt, danach [supabase/collections.sql](supabase/collections.sql) bzw. [supabase/editor.sql](supabase/editor.sql) wiederholen, damit alle Fokus- und Sammlungsbilder für Freunde lesbar bleiben.
+- **Sammlungen** ([supabase/collections.sql](supabase/collections.sql)): Fasse Serien und Projekte (z. B. *ClassCraft 2*) mit eigenem Coverart, Banner, Beschreibung, Badge, Folgen-Reihenfolge und Tags zusammen. Ein Klick öffnet eine Netflix-artige Serien-Vorschau mit direktem Start der einzelnen Folgen. Freunde erhalten eine Sammlung erst, wenn mindestens eine veröffentlichte Folge für sie sichtbar ist. Das prüft die Datenbank.
 
 ### Timeline, Roadmap und News
 
@@ -69,7 +85,9 @@ Nach [supabase/studio.sql](supabase/studio.sql) zusätzlich [supabase/editor.sql
 - Postgres prüft die Adminrolle bei jeder Änderung und jedem Upload. Mitglieder können Bilder nur lesen. Ausstehende und gesperrte Konten haben keinen Zugriff.
 - Bei veröffentlichten Videos bleiben YouTube-Link und Hinzufügedatum unveränderlich. Das Löschen veröffentlichter Videos geht nur im Supabase-Dashboard. Ein eigenes Bild bleibt dabei im Bucket und muss dort separat gelöscht werden.
 - Möglich sind JPG, PNG und WebP bis 50 MB. Der Browser verkleinert auf höchstens 2560 Pixel und entfernt Metadaten wie den Aufnahmeort. Der Bucket nimmt nur WebP und JPEG bis 2 MB an. Die Website schneidet Bilder auf 16:9 zu.
-- Die Bilder werden über befristete Adressen geladen. Wer eine solche Adresse kennt, kann das Bild bis zu 6 Stunden lang öffnen, auch nach einer Sperre. Ist ein Bild nicht abrufbar, erscheint das YouTube-Bild.
+- Die Bilder werden über signierte Adressen geladen. Die Website fordert dafür zwei Stunden Laufzeit an und erneuert sie nach einer Stunde. Wer eine solche Adresse kennt, kann das Bild bis zum Ablauf öffnen, auch nach einer Sperre. Der Browser darf Bilder bis zu eine Stunde zwischenspeichern.
+- Die zwei Stunden sind eine Vorgabe der Website, keine Grenze des Servers. Ein freigeschaltetes Konto könnte über die Storage-API für jedes Bild, das es sehen darf, eine Adresse mit längerer Laufzeit erzeugen. Eine Sperre verhindert nur neue Adressen. Sensible Bilder deshalb bei einer Sperre im Zweifel neu hochladen. Das neue Bild bekommt einen neuen Pfad, das alte wird gelöscht und seine Adressen laden nichts mehr. Kopien in Zwischenspeichern können noch kurz abrufbar sein.
+- Ist ein Bild nicht abrufbar, erscheint das YouTube-Bild.
 - YouTube-Bilder werden in HD geladen (1280 × 720). Hat YouTube kein HD-Bild, erscheint die kleine Fassung mit 480 Pixeln Breite. Eigene Bilder bleiben bis 2560 Pixel Breite erhalten.
 - Bricht die Verbindung beim Speichern ab, kann ein ungenutztes Bild im Bucket liegen bleiben. Es ist auf der Website nicht sichtbar.
 - Bearbeiten zwei Admins gleichzeitig dasselbe Feld, gilt die letzte Speicherung.
@@ -84,7 +102,7 @@ Nach [supabase/studio.sql](supabase/studio.sql) zusätzlich [supabase/editor.sql
 6. Unter [Clients](https://console.cloud.google.com/auth/clients) mit **Create client → Web application** einen Client erstellen. Die beiden Felder in der Tabelle unten ausfüllen. Die **Client ID** und das **Client Secret** direkt in Supabase beim Anbieter Google eintragen, Google aktivieren und speichern. Die Standardprüfungen für E-Mail und Nonce eingeschaltet lassen. Das Secret bleibt außerhalb von Git, Code und Chat.
 7. Unter **Connect** im Supabase-Projekt die **Project URL** und den **Publishable Key** (`sb_publishable_…`) abrufen. In [config.js](config.js) zwischen die Anführungszeichen von `url` und `publishableKey` eintragen. Dafür niemals einen `sb_secret_`- oder `service_role`-Schlüssel verwenden.
 8. Die lokale Seite neu laden und mit dem eigenen Google-Konto anmelden. Die Meldung **Anfrage gesendet** ist auch beim ersten Konto gewollt. Unter **Authentication → Users** die eigene Google-Adresse prüfen und die zugehörige **User UID** kopieren. Im **SQL Editor** den Inhalt von [supabase/admin.sql](supabase/admin.sql) einfügen, dort `DEINE-USER-UID` ersetzen und ausführen. Die Rückgabe sollte genau deine Adresse mit `approved` und `true` zeigen.
-9. Auf der Website **Status prüfen** anklicken. Über **Profilbild → Freigaben** lassen sich weitere Anfragen freigeben, ablehnen oder später sperren. Mit einem zweiten Google-Konto in einem separaten Browserprofil testen. Die geöffnete Seite aktualisiert den Status alle 30 Sekunden und beim Zurückkehren in den Tab.
+9. Auf der Website **Status prüfen** anklicken. Über **Profilbild → Freigaben** lassen sich weitere Anfragen freigeben, ablehnen oder später sperren. Mit einem zweiten Google-Konto in einem separaten Browserprofil testen. Die geöffnete Seite aktualisiert den Status alle 90 Sekunden und beim Zurückkehren in den Tab.
 
 | Feld beim Google-Webclient | Wert für den lokalen Test |
 | --- | --- |
@@ -92,6 +110,8 @@ Nach [supabase/studio.sql](supabase/studio.sql) zusätzlich [supabase/editor.sql
 | Authorized redirect URIs | Exakt die Callback URL aus Supabase, z. B. `https://PROJEKTREF.supabase.co/auth/v1/callback` |
 
 Beim späteren Umzug auf GitHub Pages die tatsächlich veröffentlichte Adresse prüfen. Für das aktuelle Repository wäre der erwartete Supabase-Rücksprung `https://ananaxlp.github.io/Web/` und der Google-JavaScript-Ursprung `https://ananaxlp.github.io`. Die Google-Weiterleitungs-URI bleibt die Callback URL von Supabase. Für den Livebetrieb lokale Testadressen entfernen.
+
+Die Content Security Policy in [index.html](index.html) erlaubt nur eigene Dateien, Supabase und YouTube. Neue externe Quellen müssen dort ergänzt werden. `X-Frame-Options` und `X-Content-Type-Options` setzt nur der lokale Server, GitHub Pages erlaubt keine eigenen Header.
 
 Anleitungen von Supabase zu [Google OAuth](https://supabase.com/docs/guides/auth/social-sign-in/auth-google), [Rücksprungadressen](https://supabase.com/docs/guides/auth/redirect-urls), [API-Schlüsseln](https://supabase.com/docs/guides/getting-started/api-keys) und [Datenzugriff](https://supabase.com/docs/guides/database/secure-data).
 

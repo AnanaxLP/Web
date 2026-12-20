@@ -8,6 +8,7 @@
   let modal = null;
   let openId = null;
   let shownHtml = "";
+  let shownSpec = ""; // Vorschau-Einstellungen stehen nicht im HTML, deshalb separat vergleichen.
   let manageFilter = "";
   let moving = false;
   let heroPreview = null;
@@ -637,6 +638,7 @@
     const dialog = ensureModal();
     openId = collectionId;
     dialog.innerHTML = shownHtml = previewHtml(collection);
+    shownSpec = JSON.stringify(getPreviewSpec(collection));
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
     startHeroPreview(collection);
@@ -648,10 +650,12 @@
     const collection = account && getOne(openId);
     if (!collection) return modal.close();
     const html = previewHtml(collection);
-    if (html === shownHtml) return;
+    const spec = JSON.stringify(getPreviewSpec(collection));
+    if (html === shownHtml && spec === shownSpec) return;
     const top = modal.scrollTop;
     stopHeroPreview();
     modal.innerHTML = shownHtml = html;
+    shownSpec = spec;
     modal.scrollTop = top;
     startHeroPreview(collection);
   }).observe(app, { childList: true });
@@ -1084,7 +1088,7 @@ ${escapeText(row.description)}</textarea></label>
           if (part.blob) {
             uploading = true;
             const path = `collections/${row.id}/${crypto.randomUUID()}.${part.blob.type === "image/webp" ? "webp" : "jpg"}`;
-            const upload = await host().images().upload(path, part.blob, { contentType: part.blob.type, cacheControl: "31536000" });
+            const upload = await host().images().upload(path, part.blob, { contentType: part.blob.type, cacheControl: "3600" });
             if (upload.error) throw upload.error;
             uploading = false;
             uploaded.push(path);

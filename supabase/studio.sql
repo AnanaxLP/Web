@@ -116,11 +116,28 @@ create policy post_access on public.posts for select to authenticated
 
 -- Ergänzt die bestehende Leseregel. Auch ein erneutes edit-videos.sql hebt
 -- diese Einschränkung nicht auf. Admins können verwaiste Bilder aufräumen.
-drop policy if exists thumbnail_audience on storage.objects;
-create policy thumbnail_audience on storage.objects as restrictive for select to authenticated
-  using (bucket_id <> 'video-thumbnails' or (select vibes_private.is_admin()) or exists (
-    select from public.videos v where v.thumbnail_path = objects.name
-  ));
+-- Fokus- und Sammlungsbilder gibt es erst nach editor.sql und collections.sql. Der tatsächliche
+-- Stand der Tabellen entscheidet, damit ein erneutes studio.sql diese Bilder nicht aussperrt.
+do $$
+declare
+  clause text := 'v.thumbnail_path = objects.name';
+begin
+  if exists (select from information_schema.columns where table_schema = 'public'
+             and table_name = 'videos' and column_name = 'hero_cover_path') then
+    clause := clause || ' or v.hero_cover_path = objects.name';
+  end if;
+  clause := 'exists (select from public.videos v where ' || clause || ')';
+  if to_regclass('public.collections') is not null then
+    clause := clause || ' or exists (select from public.collections c where c.cover_path = objects.name or c.backdrop_path = objects.name)';
+  end if;
+  execute 'drop policy if exists thumbnail_audience on storage.objects';
+  execute format(
+    'create policy thumbnail_audience on storage.objects as restrictive for select to authenticated
+       using (bucket_id <> ''video-thumbnails'' or (select vibes_private.is_admin()) or %s)',
+    clause
+  );
+end;
+$$;
 
 notify pgrst, 'reload schema';
 commit;

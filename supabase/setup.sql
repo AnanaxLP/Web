@@ -34,8 +34,9 @@ language plpgsql security definer set search_path = '' as $$
 begin
   if new.raw_app_meta_data ->> 'provider' = 'google'
      and new.email_confirmed_at is not null and new.email is not null then
+    -- Die freigegebene Adresse bleibt stehen, auch wenn sich die E-Mail im Auth-Konto später ändert.
     insert into public.members (id, email) values (new.id, new.email)
-    on conflict (id) do update set email = excluded.email;
+    on conflict (id) do nothing;
   end if;
   return new;
 end;

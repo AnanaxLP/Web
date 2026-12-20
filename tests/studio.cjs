@@ -182,8 +182,10 @@ async function test() {
 
     // Website-Editor: Im Fokus, Schrift-Presets & Kategorien/Zeilen
     await click('[data-tab="focus"]');
-    await click('[data-focus-add]');
-    await click('[data-edit-hero]');
+    const focusVideo = db.videos.find(v => v.title === "Eichstätt Vlog");
+    await click(`[data-focus-add="${focusVideo.id}"]`);
+    await page.locator(`[data-focus-remove="${focusVideo.id}"]`).waitFor();
+    await click(`.focus-list [data-edit-hero="${focusVideo.id}"]`);
     await page.locator('[data-word-chip="Vlog"]').click();
     await page.locator('[data-accent-preset="schweden"]').click();
     await save();
