@@ -10,10 +10,16 @@
     <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="assets/caveat.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="studio.css">
+    <link rel="stylesheet" href="collections.css">
+    <link rel="stylesheet" href="tv.css">
     <script defer src="config.js"></script>
     <script defer src="vendor/supabase-2.120.0.js"></script>
     <script defer src="catalog.js"></script>
     <script defer src="script.js"></script>
+    <script defer src="studio.js"></script>
+    <script defer src="collections.js"></script>
+    <script defer src="tv.js"></script>
     <script defer src="auth.js"></script>
   </head>
   <body>
@@ -34,9 +40,11 @@
         <a href="#vlogs">Vlogs</a>
         <a href="#gaming">Gaming</a>
         <a href="#timeline">Timeline</a>
-        <a href="#liste">Meine Liste</a>
+        <a href="#roadmap">Roadmap</a>
+        <a href="#liste" aria-label="Meine Liste"><span>Meine Liste</span><span data-icon="bookmark"></span></a>
       </nav>
       <div class="tools">
+        <button id="studio-btn" hidden aria-label="Website-Editor öffnen" title="Website-Editor"><span data-icon="sliders"></span><span>Editor</span></button>
         <button id="search" aria-label="Suche öffnen" data-icon="search"></button>
         <button id="news" aria-label="Neuigkeiten" data-icon="bell"></button>
         <button id="profile" aria-label="Profil öffnen">
@@ -48,6 +56,7 @@
     <footer hidden><span>© VibesByAndrew</span><button id="top">Nach oben <span data-icon="up"></span></button></footer>
     <dialog id="panel" aria-labelledby="heading"></dialog>
     <dialog id="detail" aria-labelledby="title"></dialog>
+    <dialog id="collection-modal" aria-labelledby="collection-modal-title"></dialog>
     <div role="status" id="toast"></div>
   </body>
 </html>

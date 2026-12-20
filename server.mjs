@@ -7,7 +7,8 @@ const types = {
   webp: "image/webp", woff2: "font/woff2",
 };
 const files = new Set(["index.html", "config.js", "script.js", "catalog.js", "auth.js",
-  "vendor/supabase-2.120.0.js", "style.css"]);
+  "vendor/supabase-2.120.0.js", "style.css", "studio.css", "studio.js",
+  "collections.css", "collections.js", "tv.css", "tv.js"]);
 
 createServer(async (req, res) => {
   const path = req.url.split("?")[0].slice(1) || "index.html";

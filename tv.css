@@ -1,0 +1,118 @@
+/* TV-, Fernbedienungs- und Xbox-Controller-Modus (10-Foot UI & deutlicher Fokus) */
+body.tv-mode {
+  scroll-padding-top: calc(var(--header) + 32px);
+  scroll-padding-bottom: 96px;
+}
+
+body.tv-mode :focus {
+  outline: 3px solid var(--yellow);
+  outline-offset: 4px;
+}
+
+body.tv-mode .card:focus {
+  outline: none;
+  transform: scale(1.045);
+  z-index: 2;
+  transition: transform .18s ease;
+}
+body.tv-mode .card:focus .cover {
+  box-shadow: 0 0 0 3px var(--yellow), 0 0 0 8px #ffce252c, 0 18px 40px #000b;
+}
+body.tv-mode .card:focus img { transform: scale(1.06) }
+body.tv-mode .card:focus .open-icon { opacity: 1 }
+body.tv-mode .card:focus strong { color: var(--yellow) }
+
+body.tv-mode .collection-card:focus {
+  outline: none;
+  transform: scale(1.04);
+  z-index: 2;
+  transition: transform .18s ease;
+}
+body.tv-mode .collection-card:focus::before { transform: translateY(-5px) }
+body.tv-mode .collection-card:focus::after { transform: translateY(-3px); background: var(--yellow) }
+body.tv-mode .collection-card:focus .collection-art {
+  box-shadow: 0 0 0 3px var(--yellow), 0 0 0 8px #ffce252c, 0 20px 44px #000b;
+}
+body.tv-mode .collection-card:focus img { transform: scale(1.06) }
+body.tv-mode .collection-card:focus strong { color: var(--yellow) }
+
+body.tv-mode .episode:focus {
+  outline: 2px solid var(--yellow);
+  outline-offset: 2px;
+  background: #ffffff14;
+}
+body.tv-mode .episode:focus :is(strong, .episode-number) { color: var(--yellow) }
+body.tv-mode .episode:focus .open-icon { opacity: 1 }
+
+body.tv-mode :is(.collection-row, .moment-body, .bulletins a):focus {
+  outline: 3px solid var(--yellow);
+  outline-offset: 3px;
+  border-color: var(--yellow);
+  box-shadow: 0 0 0 7px #ffce2524;
+}
+
+body.tv-mode :is(.action, .round, .filters a, .choices button, nav a):focus {
+  outline: 3px solid var(--yellow);
+  outline-offset: 4px;
+  box-shadow: 0 0 0 7px #ffce2522;
+}
+
+body.tv-mode .action.primary:focus {
+  outline-color: white;
+  box-shadow: 0 0 0 7px #ffce2540;
+}
+
+/* Controller- & Fernbedienungs-Hilfeleiste am unteren Rand */
+#tv-hud {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: none;
+  align-items: center;
+  gap: 18px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  background: #0c0d12e6;
+  border: 1px solid #ffffff26;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px #0009;
+  font-size: 13px;
+  font-weight: 560;
+  color: #e1e2ea;
+  pointer-events: none;
+  white-space: nowrap;
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  transition: opacity .35s ease;
+}
+body.tv-mode #tv-hud { display: flex }
+#tv-hud.idle { opacity: .28 }
+.tv-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.tv-key kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #23252f;
+  border: 1px solid #ffce2578;
+  color: var(--yellow);
+  font: 760 11px/1 Inter, system-ui, sans-serif;
+  letter-spacing: .02em;
+}
+
+@media (max-width: 720px) {
+  #tv-hud { display: none !important }
+}
+@media (min-width: 1400px) {
+  body.tv-mode {
+    --gutter: clamp(48px, 5.5vw, 140px);
+  }
+}

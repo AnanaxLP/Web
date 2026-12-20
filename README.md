@@ -2,7 +2,7 @@
 
 Starte im Projektordner `node server.mjs` und öffne [die lokale Website](http://localhost:4187/) in einem normalen Browser. Ohne Konfiguration ist lokal eine Designvorschau verfügbar. Ein öffentlicher Server ohne Konfiguration zeigt keine Vorschau an. Alle Bilder und Schriften liegen im Ordner [assets](assets). Es gibt keinen Build-Schritt.
 
-- Die Startseite zeigt vier wechselbare Highlights und drei Video-Reihen.
+- Die Startseite zeigt bis zu vier Highlights, drei Videoreihen und darunter die drei neuesten sichtbaren News.
 - In der Suche lassen sich Titel, Serien, Jahr und Folgen kombinieren. „Meine Liste“ speichert die Auswahl im aktuellen Browser.
 - [catalog.js](catalog.js) enthält den Beispielkatalog. Bilder, Laufzeiten und einige Beschreibungen und Jahreszahlen dienen zur Vorschau.
 - Der Google-Login nutzt [supabase-js 2.120.0](vendor/supabase-LICENSE.txt) und PKCE. Supabase prüft den Zugriff auf die Datenbank mit Row Level Security.
@@ -13,29 +13,64 @@ Starte im Projektordner `node server.mjs` und öffne [die lokale Website](http:/
 
 Bei bestehenden Projekten zusätzlich `http://localhost:4187/` unter **Authentication → URL Configuration → Redirect URLs** zulassen. Einige Videos melden unter `127.0.0.1` Fehler 150. Die Anmeldung und „Meine Liste“ sind im Browser pro Adresse getrennt.
 
-Nach der Ersteinrichtung einmal [supabase/videos.sql](supabase/videos.sql) im SQL Editor ausführen. Bei vorhandenen Projekten genügt dieses Update. Seite neu laden und über das Profil **+ Video hinzufügen** wählen. YouTube-Link einfügen, Titel prüfen und speichern. Bei Bedarf Kategorie und Beschreibung anpassen. YouTube muss das Einbetten erlauben. Die Titelabfrage per oEmbed kann fehlschlagen, dann den Titel selbst eingeben.
+Nach der Einrichtung über das Profil **+ Video hinzufügen** wählen. YouTube-Link einfügen, Titel prüfen und speichern. Bei Bedarf Kategorie, Beschreibung, Tags und Daten anpassen. YouTube muss das Einbetten erlauben. Die Titelabfrage per oEmbed kann fehlschlagen, dann den Titel selbst eingeben.
 
-Mit dem ersten Video ersetzt der eigene Katalog die Beispiele. Nur Admins können hinzufügen. Freigeschaltete Mitglieder sehen neue Videos nach dem Neuladen. Für die Timeline zählt das Hinzufügedatum.
+## Verwaltung, Gruppen und Planung
+
+**Update für bestehende Projekte** · Wenn Bearbeiten und eigene Thumbnails eingerichtet sind, genügt [supabase/studio.sql](supabase/studio.sql). Den gesamten Inhalt als neue Abfrage im Supabase SQL Editor ausführen und die Seite neu laden. Das Skript ist wiederholbar. Es übernimmt bestehende Videos ohne Tags und ohne Ereignisdatum. Konten und Freigaben bleiben erhalten. Die Verwaltung ist unter **Profilbild → Verwaltung** oder [#verwalten](http://localhost:4187/#verwalten) erreichbar.
+
+### Wer kann welche Inhalte sehen?
+
+1. Unter **Tags & Gruppen** Tags erstellen, z. B. „Vlogs“ und „Familienvlog“. Der Name der Videokategorie vergibt keinen Tag. Über das Stiftsymbol lassen sich Tags umbenennen.
+2. Unter **Videos → Bearbeiten** einen oder mehrere Tags setzen und speichern. Die gleiche Auswahl gibt es beim Anlegen, bei geplanten Videos, Roadmap und News. Bestehende Inhalte ohne Tags sind für alle freigeschalteten Konten ohne Gruppe sichtbar.
+3. Unter **Tags & Gruppen → Gruppe erstellen** Konten auswählen. Das geht auch vor der Freigabe. Unter **Freigaben** muss das Konto zusätzlich freigeschaltet werden.
+4. Für „Kollegen“ **Nur ausgewählte Tags** wählen, „Vlogs“ erlauben und „Familienvlog“ immer sperren. So bleiben auch Vlogs mit beiden Tags verborgen. Für „Familie“ beide Tags erlauben. Die Mitgliedschaft in beiden Gruppen lässt die ausdrückliche Sperre bestehen.
+
+| Einstellung | Sichtbare Inhalte |
+| --- | --- |
+| Ausstehend oder gesperrt | Keine |
+| Freigeschaltet ohne Gruppe | Nur ohne Tags |
+| Nur ausgewählte Tags | Mindestens ein Tag ist erforderlich. Alle Tags müssen durch die Freigaben der Gruppen abgedeckt sein. |
+| Alle außer gesperrten Tags | Auch unmarkierte Inhalte und neue Tags, solange kein gesperrter Tag vorkommt |
+| Mehrere Gruppen | Freigaben ergänzen sich. Jede ausdrückliche Sperre hat Vorrang. |
+| Admin | Alle |
+
+Nach Entfernen der letzten Gruppe gilt wieder „ohne Gruppe“. Die Datenbank prüft die Sichtbarkeit beim Abruf. Die Website prüft den Katalog bei der Rückkehr in den Tab und bei sichtbarer Seite alle 30 Sekunden. Bereits bekannte YouTube-Links bleiben nutzbar. Signierte Bildadressen laufen nach spätestens sechs Stunden ab. Die lokale Designvorschau enthält ausschließlich Beispiele. Ein leeres angemeldetes Konto bekommt keine Beispielvideos.
+
+### Website-Editor: Im Fokus, Kategorien & Startseiten-Zeilen
+
+Nach [supabase/studio.sql](supabase/studio.sql) zusätzlich [supabase/editor.sql](supabase/editor.sql) im Supabase SQL Editor ausführen (wiederholbar). Admins erreichen den Editor jederzeit über den Button **Editor** oben rechts oder über **Fokus bearbeiten** direkt am Startbild.
+
+- **Im Fokus**: Wähle aus, welche Videos im großen Startbild erscheinen, ändere ihre Reihenfolge, passe Schriftart, Größe, Akzentfarbe und einzelne Wörter (z. B. „Vlog“ im Schweden-Vlog-Stil oder weitere Presets) mit Live-Vorschau an und hinterlege ein eigenes **Fokus-Coverart**, ohne das normale Video-Thumbnail zu verändern.
+- **Kategorien & Zeilen**: Bestimme per Hoch/Runter-Pfeilen, in welcher Zeile *Gaming*, *Vlogs*, *Neu hinzugefügt*, *Sammlungen*, einzelne Kategorien oder *News* stehen, blende Zeilen ein/aus und erstelle, benenne um oder lösche eigene Kategorien.
+- **Sammlungen** ([supabase/collections.sql](supabase/collections.sql)): Fasse Serien und Projekte (z. B. *ClassCraft 2*) mit eigenem Coverart, Banner, Beschreibung, Badge, Folgen-Reihenfolge und Tags zusammen. Ein Klick öffnet eine Netflix-artige Serien-Vorschau mit direktem Start der einzelnen Folgen. Wird [supabase/studio.sql](supabase/studio.sql) später noch einmal ausgeführt, danach [supabase/collections.sql](supabase/collections.sql) bzw. [supabase/editor.sql](supabase/editor.sql) wiederholen, damit alle Fokus- und Sammlungsbilder für Freunde lesbar bleiben.
+
+### Timeline, Roadmap und News
+
+- **Timeline → Datum fehlt** zeigt vorhandene Videos ohne Ereignisdatum. Beim Bearbeiten stehen die Daten direkt oben. Chronologisch beginnt die Timeline mit dem ältesten Ereignis. Undatierte Videos stehen darunter. Die Release-Ansicht beginnt mit dem neuesten Release und verwendet ersatzweise das gekennzeichnete Hinzufügedatum.
+- **Video planen** erstellt einen grauen Platzhalter mit Titel und Ereignisdatum. Unter **In Planung** lassen sich Einträge ändern, löschen oder durch Ergänzen des YouTube-Links veröffentlichen. Das Video ist mit dem Speichern sofort abspielbar. Ein Release-Datum steuert die Sortierung und löst keine zeitgesteuerte Veröffentlichung aus.
+- **Roadmap** ist unabhängig von der Timeline. Ein Symbol, ein Startmonat und optional ein Endmonat sowie eine Beschreibung bilden einen Eintrag. Januar bis Dezember desselben Jahres wird als Jahresangabe dargestellt.
+- **News** speichert Beiträge mit Datum und Text. Über die Glocke öffnet sich die vollständige Newsseite. News und Roadmap sind sofort für die jeweils berechtigten Konten sichtbar. Beide lassen sich nachträglich bearbeiten und löschen.
 
 ## Videos bearbeiten
 
-Über **Profilbild → Videos verwalten** öffnen Admins die Übersicht mit Suche. **Bearbeiten** ändert Titel, Kategorie, Beschreibung und Vorschaubild. **YouTube-Bild verwenden** entfernt das eigene Bild wieder. Alles wird erst mit **Speichern** übernommen, danach aktualisieren sich alle Ansichten. Andere Mitglieder sehen die Änderungen nach dem Neuladen.
+Über **Profilbild → Verwaltung → Videos** öffnen Admins die Übersicht mit Suche. **Bearbeiten** ändert Titel, Kategorie, Beschreibung, Daten, Tags und Vorschaubild. **YouTube-Bild verwenden** entfernt das eigene Bild wieder. Alles wird erst mit **Speichern** übernommen.
 
 ### Supabase einmalig vorbereiten
 
 1. Bei neuen Projekten zuerst [setup.sql](supabase/setup.sql) und [videos.sql](supabase/videos.sql) ausführen. Im bestehenden Projekt ist das schon erledigt, `setup.sql` dort nicht noch einmal starten.
 2. Unter **SQL Editor → New query** den gesamten Inhalt von [supabase/edit-videos.sql](supabase/edit-videos.sql) einfügen und mit **Run** ausführen. Supabase kann vor „destructive operations“ warnen, weil das Skript seine eigenen Regeln ersetzt. Videos, Konten, Freigaben und Merklisten bleiben unverändert. Das Skript lässt sich gefahrlos wiederholen.
 3. Unter **Storage** prüfen, ob der Bucket `video-thumbnails` vorhanden und nicht als **Public** markiert ist. Von Hand ist dort nichts anzulegen.
-4. Die Seite neu laden und ein Video testweise bearbeiten.
-
-Das Skript kann vor oder nach dem Veröffentlichen der neuen Dateien laufen. Vorher funktioniert die Mediathek normal weiter, nur das Speichern meldet die fehlende Freigabe.
+4. [supabase/studio.sql](supabase/studio.sql) im SQL Editor ausführen.
+5. Für den erweiterten Website-Editor zusätzlich [supabase/editor.sql](supabase/editor.sql) und für Sammlungen [supabase/collections.sql](supabase/collections.sql) ausführen. Die Seite neu laden.
 
 ### Rechte und Grenzen
 
 - Postgres prüft die Adminrolle bei jeder Änderung und jedem Upload. Mitglieder können Bilder nur lesen. Ausstehende und gesperrte Konten haben keinen Zugriff.
-- YouTube-Link und Hinzufügedatum lassen sich nicht ändern. Löschen geht weiterhin nur im Supabase-Dashboard. Ein eigenes Bild bleibt dabei im Bucket und muss dort separat gelöscht werden.
-- Möglich sind JPG, PNG und WebP bis 20 MB. Der Browser verkleinert auf höchstens 1600 Pixel und entfernt Metadaten wie den Aufnahmeort. Der Bucket nimmt nur WebP und JPEG bis 2 MB an. Die Website schneidet Bilder auf 16:9 zu.
+- Bei veröffentlichten Videos bleiben YouTube-Link und Hinzufügedatum unveränderlich. Das Löschen veröffentlichter Videos geht nur im Supabase-Dashboard. Ein eigenes Bild bleibt dabei im Bucket und muss dort separat gelöscht werden.
+- Möglich sind JPG, PNG und WebP bis 50 MB. Der Browser verkleinert auf höchstens 2560 Pixel und entfernt Metadaten wie den Aufnahmeort. Der Bucket nimmt nur WebP und JPEG bis 2 MB an. Die Website schneidet Bilder auf 16:9 zu.
 - Die Bilder werden über befristete Adressen geladen. Wer eine solche Adresse kennt, kann das Bild bis zu 6 Stunden lang öffnen, auch nach einer Sperre. Ist ein Bild nicht abrufbar, erscheint das YouTube-Bild.
+- YouTube-Bilder werden in HD geladen (1280 × 720). Hat YouTube kein HD-Bild, erscheint die kleine Fassung mit 480 Pixeln Breite. Eigene Bilder bleiben bis 2560 Pixel Breite erhalten.
 - Bricht die Verbindung beim Speichern ab, kann ein ungenutztes Bild im Bucket liegen bleiben. Es ist auf der Website nicht sichtbar.
 - Bearbeiten zwei Admins gleichzeitig dasselbe Feld, gilt die letzte Speicherung.
 
@@ -60,9 +95,10 @@ Beim späteren Umzug auf GitHub Pages die tatsächlich veröffentlichte Adresse 
 
 Anleitungen von Supabase zu [Google OAuth](https://supabase.com/docs/guides/auth/social-sign-in/auth-google), [Rücksprungadressen](https://supabase.com/docs/guides/auth/redirect-urls), [API-Schlüsseln](https://supabase.com/docs/guides/getting-started/api-keys) und [Datenzugriff](https://supabase.com/docs/guides/database/secure-data).
 
-## Lokaler Datenbanktest
+## Lokale Tests
 
-[tests/access.cjs](tests/access.cjs) führt alle SQL-Skripte in einem isolierten PostgreSQL mit simulierten Supabase-Rollen und Storage-Tabellen aus. Geprüft werden Freigaben, Bearbeiten, Bildzugriff und die wiederholte Migration. Mit verfügbarem `@electric-sql/pglite` (getestet mit 0.6.3) über `node tests/access.cjs` starten. Der Test verwendet keine echten Konten.
+- [tests/access.cjs](tests/access.cjs) führt die SQL-Skripte in isoliertem PostgreSQL mit simulierten Supabase-Rollen und Storage-Tabellen aus. Mit verfügbarem `@electric-sql/pglite` über `node tests/access.cjs` starten. Abgedeckt sind Freigaben, Tag-Kombinationen, Gruppen, Bildzugriff, geplante Videos, Beiträge und wiederholte Migrationen.
+- [tests/studio.cjs](tests/studio.cjs) prüft die Formulare und Ansichten mit Playwright und installiertem Chrome. Bei laufendem lokalem Server und verfügbarem `playwright` über `node tests/studio.cjs` starten. Der Test ersetzt die API-Antworten durch lokale Testdaten. Die Umgebungsvariable `STUDIO_SHOTS` kann auf einen Ausgabeordner für Screenshots zeigen.
 
 ## Gestaltung
 

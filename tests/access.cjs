@@ -102,6 +102,146 @@ async function editing({db, rows, login, admin, friend}) {
   assert.deepEqual(await remove(), [{name:image(id)}]);
 }
 
+async function studio({db, rows, login, admin, friend}) {
+  await db.exec("reset role");
+  await db.exec(sql("studio"));
+  const titles = async table => (await rows("select title from " + table + " order by title")).map(r => r.title);
+  const denied = {code:"42501"};
+  await login(friend);
+  assert.equal((await titles("videos")).length, 2);
+  await login(admin);
+  const [{id: vlog}, {id: family}] = await rows("insert into video_tags(name) values ('Vlogs'),('Familie') returning id");
+  const one = `array['${vlog}']::uuid[]`;
+  const both = `array['${vlog}','${family}']::uuid[]`;
+  const members = `array['${friend}']::uuid[]`;
+  const [{id}] = await rows(`update videos set tag_ids=${both}, event_date='2023-02-01'
+    where youtube_id='abcdefghijk' returning id`);
+  const image = id + "/11111111-1111-4111-8111-111111111111.webp";
+  await db.exec(`insert into storage.objects(bucket_id,name) values ('video-thumbnails','${image}');
+    update videos set thumbnail_path='${image}' where id='${id}';
+    insert into videos(title, event_date, tag_ids) values ('Plan','2024-01-01',${one});
+    insert into posts(kind,title,starts_on,tag_ids) values
+      ('news','Familie','2026-01-01',${both}),('roadmap','Reise','2026-05-01',${one});`);
+  await assert.rejects(rows("insert into videos(title) values ('Ohne Datum')"), {code:"23514"});
+  await assert.rejects(rows("update videos set youtube_id=null where youtube_id is not null"), denied);
+  assert.deepEqual(await rows("delete from videos where youtube_id is not null returning title"), []);
+  await login(friend);
+  assert.deepEqual(await titles("videos"), ["Sample"]);
+  assert.deepEqual(await titles("posts"), []);
+  await login(admin);
+  await db.exec(`insert into audience_groups(name,member_ids,allowed) values ('Kollegen',${members},${one})`);
+  await login(friend);
+  assert.deepEqual(await titles("videos"), ["Plan"]);
+  assert.deepEqual(await titles("posts"), ["Reise"]);
+  for (const table of ["video_tags","audience_groups","storage.objects"]) {
+    assert.deepEqual(await rows("select * from " + table), []);
+  }
+  await assert.rejects(rows("insert into audience_groups(name,all_except) values ('Alle',true)"), denied);
+  await assert.rejects(rows("insert into video_tags(name) values ('Test')"), denied);
+  await assert.rejects(rows("insert into posts(title,kind,starts_on) values ('Test','news',now())"), denied);
+  assert.deepEqual(await rows("update videos set tag_ids='{}' returning id"), []);
+  assert.deepEqual(await rows("delete from posts returning id"), []);
+  await login(admin);
+  await db.exec(`insert into audience_groups(name,member_ids,all_except,denied)
+    values ('Alles außer Familie',${members},true,array['${family}']::uuid[]);
+    update audience_groups set allowed=${both} where name='Kollegen'`);
+  await login(friend);
+  assert.deepEqual(await titles("videos"), ["Plan","Sample"]);
+  assert.deepEqual(await titles("posts"), ["Reise"]);
+  await login(admin);
+  await db.exec("delete from audience_groups where all_except");
+  await db.exec("reset role");
+  await db.exec(sql("studio"));
+  await login(friend);
+  assert.deepEqual(await titles("videos"), ["Plan","Zweiter Admin"]);
+  assert.deepEqual(await titles("posts"), ["Familie","Reise"]);
+  assert.deepEqual(await rows("select name from storage.objects"), [{name:image}]);
+  await login(admin);
+  await db.exec("update videos set youtube_id='aaaaaaaaaaa', release_date='2026-03-01' where title='Plan'");
+  await db.exec("update members set status='blocked' where not is_admin");
+  await login(friend);
+  for (const table of ["videos","posts","storage.objects"]) assert.deepEqual(await rows("select * from " + table), []);
+  await db.exec("reset role; set role anon");
+  for (const table of ["video_tags","audience_groups","posts"]) await assert.rejects(rows("select * from " + table), denied);
+}
+
+async function editor({db, rows, login, admin, friend}) {
+  const denied = {code:"42501"};
+  await db.exec("reset role");
+  await db.exec(sql("editor"));
+  await db.exec("update members set status='approved' where not is_admin");
+
+  await login(admin);
+  assert.equal((await rows("select slug from categories")).length, 7);
+  assert.equal((await rows("select id from home_rows")).length, 5);
+
+  await db.exec("insert into categories(slug,name,parent_group,sort_order,in_nav) values ('reisen','Reisen','custom',7,true)");
+  await assert.rejects(rows("insert into categories(slug,name) values ('startseite','Startseite')"), {code:"23514"});
+  const [{id}] = await rows("select id from videos where youtube_id='abcdefghijk'");
+  const heroArt = id + "/22222222-2222-4222-8222-222222222222.webp";
+  await db.exec(`
+    insert into storage.objects(bucket_id,name) values ('video-thumbnails','${heroArt}');
+    update videos set project='reisen', featured=true, featured_order=0, hero_cover_path='${heroArt}',
+      hero_position='50% 50%', hero_style='{"title_style":"classic","accent_text":"Vlog","accent_preset":"schweden","color":"#ffce25"}'::jsonb
+      where id='${id}';
+  `);
+  await assert.rejects(rows(`update videos set project='gibts-nicht' where id='${id}'`), {code:"23503"});
+  await assert.rejects(rows(`update videos set hero_style='"text"'::jsonb where id='${id}'`), {code:"23514"});
+  await db.exec("insert into home_rows(title,source_type,source_value,position,visible,max_items) values ('Reisen','category','reisen',5,true,6)");
+
+  await login(friend);
+  assert.equal((await rows("select slug from categories")).length, 8);
+  assert.equal((await rows("select id from home_rows")).length, 6);
+  const objs = (await rows("select name from storage.objects order by name")).map(r => r.name);
+  assert(objs.includes(heroArt), "approved friend should see hero_cover_path for permitted video");
+  await assert.rejects(rows("insert into categories(slug,name) values ('hack','Hack')"), denied);
+  await assert.rejects(rows("insert into home_rows(title,source_type) values ('Hack','latest')"), denied);
+  assert.deepEqual(await rows("update home_rows set visible=false returning id"), []);
+  assert.deepEqual(await rows("update videos set featured=false returning id"), []);
+
+  await db.exec("reset role; set role anon");
+  for (const table of ["categories","home_rows"]) await assert.rejects(rows("select * from " + table), denied);
+
+  // Wiederholen behält eigene Kategorien und Zeilen.
+  await db.exec("reset role");
+  await db.exec(sql("editor"));
+  await login(admin);
+  assert.equal((await rows("select slug from categories")).length, 8);
+  assert.equal((await rows("select id from home_rows")).length, 6);
+}
+
+async function collections({db, rows, login, admin, friend}) {
+  const denied = {code:"42501"};
+  await db.exec("reset role");
+  await db.exec(sql("collections"));
+  await login(admin);
+  const [{id: vlog}] = await rows("select id from video_tags where name='Vlogs'");
+  const [{id: vid}] = await rows("select id from videos where youtube_id='abcdefghijk'");
+  const [{id: cid}] = await rows(`insert into collections(title,subtitle,badge,description,category_slug,tag_ids)
+    values ('ClassCraft 2','Staffel 2','Minecraft Serie','Alle Folgen','classcraft-2',array['${vlog}']::uuid[]) returning id`);
+  const art = `collections/${cid}/33333333-3333-4333-8333-333333333333.webp`;
+  await db.exec(`
+    insert into storage.objects(bucket_id,name) values ('video-thumbnails','${art}');
+    update collections set cover_path='${art}', backdrop_path='${art}' where id='${cid}';
+    insert into collection_items(collection_id,video_id,position,episode_label) values ('${cid}','${vid}',0,'Folge 1');
+  `);
+  await login(friend);
+  assert.equal((await rows("select id from collections")).length, 1);
+  assert.equal((await rows("select id from collection_items")).length, 1);
+  const objs = (await rows("select name from storage.objects")).map(r => r.name);
+  assert(objs.includes(art), "approved friend should see collection cover_path");
+  assert(objs.some(n => n.endsWith("22222222-2222-4222-8222-222222222222.webp")), "hero_cover_path must stay readable after collections.sql");
+  await assert.rejects(rows("insert into collections(title) values ('Hack')"), denied);
+  assert.deepEqual(await rows("delete from collections returning id"), []);
+  await db.exec("reset role; set role anon");
+  for (const table of ["collections","collection_items"]) await assert.rejects(rows("select * from " + table), denied);
+  // Wiederholen von editor.sql nach collections.sql darf Sammlungsbilder nicht sperren.
+  await db.exec("reset role");
+  await db.exec(sql("editor"));
+  await login(friend);
+  assert((await rows("select name from storage.objects")).some(r => r.name === art), "collection art must stay readable after re-running editor.sql");
+}
+
 async function test() {
   const db = new PGlite();
   const admin = "00000000-0000-4000-8000-000000000001";
@@ -179,6 +319,12 @@ async function test() {
     console.log("OK: Google, Admin, Gast, ausstehend, Freigabe und Sperre");
     await editing({db, rows, login, admin, friend});
     console.log("OK: Bearbeiten, Vorschaubilder und wiederholte Migration");
+    await studio({db, rows, login, admin, friend});
+    console.log("OK: Gruppen, Tag-Kombinationen, Sperren, Planung, Beiträge und Bildzugriff");
+    await editor({db, rows, login, admin, friend});
+    console.log("OK: Website-Editor (Kategorien, Startseiten-Zeilen, Im Fokus, Schrift-Presets, Fokus-Coverart)");
+    await collections({db, rows, login, admin, friend});
+    console.log("OK: Sammlungen (RLS, Folgen, Coverart & Wiederholbarkeit mit editor.sql)");
   } finally { await db.close(); }
 }
 test().catch(error => { console.error(error.message); process.exitCode = 1; });

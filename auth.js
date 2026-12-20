@@ -10,6 +10,7 @@
   let revision = 0;
   let checking = false;
   let signedIn = false;
+  let changeVersion = 0;
 
   function action(label, run, primary = false) {
     const button = document.createElement("button");
@@ -26,20 +27,32 @@
     return button;
   }
 
-  function showGate(title, message, ...buttons) {
-    if (account) {
-      account = null;
-      saved.clear();
-      videoRows = [];
-      setVideos([]);
-      for (const modal of [detail, panel]) {
-        modal.close();
-        modal.replaceChildren();
-      }
-      app.replaceChildren();
-      $("header").hidden = app.hidden = $("footer").hidden = true;
-      window.scrollTo(0, 0);
+  function resetSession(keepCollections = false) {
+    account = null;
+    saved.clear();
+    videoRows = [];
+    studio = emptyStudio();
+    manageTab = "videos";
+    manageQuery = "";
+    manageCategory = "all";
+    focusQuery = "";
+    focusPreviewIndex = 0;
+    timelineMode = "event";
+    if (!keepCollections) window.vibesCollections?.reset?.();
+    setCategories(defaultCategories);
+    setHomeRows(defaultHomeRows);
+    setVideos([]);
+    for (const modal of [detail, panel, $("#collection-modal")].filter(Boolean)) {
+      modal.close();
+      modal.replaceChildren();
     }
+    app.replaceChildren();
+    $("header").hidden = app.hidden = $("footer").hidden = true;
+    window.scrollTo(0, 0);
+  }
+
+  function showGate(title, message, ...buttons) {
+    if (account) resetSession(false);
     gate.hidden = false;
     document.title = title + " · VibesByAndrew";
     $("#gate-title").textContent = title;
@@ -50,29 +63,48 @@
   // Der Bucket ist privat. Freigeschaltete Konten bekommen befristete Bildadressen.
   const images = () => client.storage.from("video-thumbnails");
   const imageHours = 6;
-  async function signImages(rows) {
-    const own = rows.filter(row => row.thumbnail_path);
-    if (!own.length) return true;
+
+  async function signUrls(paths) {
+    const unique = [...new Set((paths || []).filter(Boolean))];
+    if (!unique.length) return new Map();
     try {
-      const { data, error } = await images().createSignedUrls(own.map(row => row.thumbnail_path), imageHours * 3600);
+      const { data, error } = await images().createSignedUrls(unique, imageHours * 3600);
       if (error) throw error;
-      const urls = new Map(data.map(item => [item.path, item.signedUrl]));
-      for (const row of own) row.thumbnail_url = urls.get(row.thumbnail_path) || row.thumbnail_url;
-      return true;
+      return new Map((data || []).map(item => [item.path, item.signedUrl]));
     } catch {
-      return false;
+      return null;
     }
+  }
+
+  async function signImages(rows) {
+    const paths = [];
+    for (const row of rows) {
+      if (row.thumbnail_path) paths.push(row.thumbnail_path);
+      if (row.hero_cover_path) paths.push(row.hero_cover_path);
+    }
+    if (!paths.length) return true;
+    const urls = await signUrls(paths);
+    if (!urls) return false;
+    for (const row of rows) {
+      if (row.thumbnail_path) row.thumbnail_url = urls.get(row.thumbnail_path) || row.thumbnail_url;
+      if (row.hero_cover_path) row.hero_cover_url = urls.get(row.hero_cover_path) || row.hero_cover_url;
+    }
+    return true;
   }
 
   async function signAllImages(rows) {
     if (await signImages(rows)) renewImages = Date.now() + imageHours / 2 * 3600000;
   }
 
-  function enter(member, rows = []) {
-    if (account?.id === member.id && account.is_admin === member.is_admin && account.email === member.email) return;
-    if (account) showGate("Einen Moment …", "Konto wird gewechselt.");
+  function enter(member, rows = [], state = emptyStudio(), { keepCollections = false } = {}) {
+    if (account) resetSession(keepCollections);
     videoRows = rows;
-    setVideos(rows);
+    studio = state;
+    if (!member.preview) {
+      setCategories(state.editorReady ? state.categories : defaultCategories);
+      setHomeRows(state.editorReady ? state.homeRows : defaultHomeRows);
+    }
+    setVideos(rows, member.preview);
     account = member;
     saved = readList();
     gate.hidden = true;
@@ -113,6 +145,122 @@
     showGate("Willkommen!", message, login);
   }
 
+  const isMissingTable = error => error && ["PGRST205", "42P01"].includes(error.code);
+
+  // Bei geänderten Gruppen liefert dieselbe Abfrage eine andere Auswahl.
+  // Nur bei Änderungen neu zeichnen, damit der Player und offene Formulare erhalten bleiben.
+  async function loadLibrary(member, request) {
+    const version = changeVersion;
+    const videos = await client.from("videos").select("*").order("created_at", { ascending: false });
+    if (videos.error) throw videos.error;
+    if (request !== revision) return;
+    const rows = videos.data;
+    const next = emptyStudio();
+    const posts = await client.from("posts").select("*").order("created_at", { ascending: false });
+    if (posts.error && !isMissingTable(posts.error)) throw posts.error;
+    if (!posts.error) {
+      next.ready = true;
+      next.posts = posts.data;
+      const [catsRes, rowsRes] = await Promise.all([
+        client.from("categories").select("*").order("sort_order").order("name"),
+        client.from("home_rows").select("*").order("position").order("created_at"),
+      ]);
+      if (catsRes.error && !isMissingTable(catsRes.error)) throw catsRes.error;
+      if (rowsRes.error && !isMissingTable(rowsRes.error)) throw rowsRes.error;
+      if (!catsRes.error && !rowsRes.error) {
+        next.editorReady = true;
+        next.categories = catsRes.data || [];
+        next.homeRows = rowsRes.data || [];
+      }
+      if (member.is_admin) {
+        const [tags, groups, members] = await Promise.all([
+          client.from("video_tags").select("*").order("name"),
+          client.from("audience_groups").select("*").order("name"),
+          client.from("members").select("id,email,status").eq("is_admin", false).order("email")
+        ]);
+        if (tags.error || groups.error || members.error) throw new Error("Verwaltung");
+        Object.assign(next, { tags: tags.data, groups: groups.data, members: members.data });
+      }
+    }
+    const colState = window.vibesCollections?.fetchState
+      ? await window.vibesCollections.fetchState(client)
+      : null;
+    if (request !== revision || version !== changeVersion) return;
+    const same = account?.id === member.id && account.is_admin === member.is_admin && account.email === member.email;
+    const previous = new Map(videoRows.map(row => [row.id, row]));
+    const stripUrls = (key, value) => (key === "thumbnail_url" || key === "hero_cover_url") ? undefined : value;
+    const baseChanged = !same || JSON.stringify(next) !== JSON.stringify(studio) ||
+      JSON.stringify(rows) !== JSON.stringify(videoRows, stripUrls);
+    const renew = Date.now() >= renewImages;
+    const colCommit = colState && window.vibesCollections?.commitState
+      ? await window.vibesCollections.commitState(colState, { signUrls: async p => (await signUrls(p)) || new Map(), renew: renew || !same, sameAccount: same })
+      : { changed: false };
+    if (request !== revision || version !== changeVersion) return;
+    const changed = baseChanged || Boolean(colCommit?.changed);
+    if (!changed && !renew) return;
+    for (const row of rows) {
+      const old = previous.get(row.id);
+      if (same && old?.thumbnail_path === row.thumbnail_path && old?.thumbnail_url) row.thumbnail_url = old.thumbnail_url;
+      if (same && old?.hero_cover_path === row.hero_cover_path && old?.hero_cover_url) row.hero_cover_url = old.hero_cover_url;
+    }
+    if (renew || !same) await signAllImages(rows);
+    else {
+      const needsSign = rows.filter(row =>
+        (row.thumbnail_path && !row.thumbnail_url) || (row.hero_cover_path && !row.hero_cover_url)
+      );
+      if (needsSign.length) await signImages(needsSign);
+    }
+    if (request !== revision || version !== changeVersion) return;
+    if (!same) return enter(member, rows, next, { keepCollections: Boolean(colState) });
+    const visible = new Set(rows.map(row => row.id));
+    const lostAccess = videoRows.some(row => !visible.has(row.id));
+    if (lostAccess) {
+      detail.close();
+      detail.replaceChildren();
+      panel.close();
+      panel.replaceChildren();
+    }
+    const currentSlide = slide;
+    studio = next;
+    videoRows = rows;
+    setCategories(next.editorReady ? next.categories : defaultCategories);
+    setHomeRows(next.editorReady ? next.homeRows : defaultHomeRows);
+    setVideos(rows);
+    if (!changed) {
+      slide = currentSlide;
+      return;
+    }
+    saved = readList();
+    render();
+  }
+
+  function applyChange(table, row, remove = false) {
+    changeVersion++;
+    const replace = (items, key = "id") => {
+      const rest = items.filter(item => item[key] !== row[key]);
+      return remove ? rest : [row, ...rest];
+    };
+    if (table === "videos") {
+      videoRows = replace(videoRows).sort((a, b) => b.created_at.localeCompare(a.created_at));
+      setVideos(videoRows);
+      saved = readList();
+      if (!remove && !row.youtube_id) videoFilter = "plans";
+    } else if (table === "categories") {
+      studio.categories = replace(studio.categories, "slug")
+        .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0) || a.name.localeCompare(b.name, "de"));
+      setCategories(studio.categories);
+    } else if (table === "home_rows") {
+      studio.homeRows = replace(studio.homeRows)
+        .sort((a, b) => (Number(a.position) || 0) - (Number(b.position) || 0));
+      setHomeRows(studio.homeRows);
+    } else {
+      const key = { video_tags: "tags", audience_groups: "groups", posts: "posts", members: "members" }[table];
+      studio[key] = replace(studio[key]);
+      if (key === "tags" || key === "groups") studio[key].sort((a, b) => a.name.localeCompare(b.name, "de"));
+    }
+    render();
+  }
+
   // Auf dem Server gespeicherten Status erneut prüfen, auch bei unverändertem JWT.
   async function checkAccess() {
     const request = ++revision;
@@ -130,23 +278,8 @@
       if (result.error) throw result.error;
       const member = result.data;
       if (member.status === "approved") {
-        if (account?.id === member.id && account.is_admin === member.is_admin && account.email === member.email) {
-          if (Date.now() < renewImages) return;
-          await signAllImages(videoRows);
-          for (const row of videoRows) {
-            const video = byId(row.id);
-            if (video) video.cover = rowCover(row);
-          }
-          return;
-        }
-        const videos = await client.from("videos").select("*");
-        if (request !== revision) return;
-        if (videos.error) return showGate("Videos nicht verfügbar", "Die Mediathek konnte nicht geladen werden.",
-          action("Erneut versuchen", checkAccess, true), logout());
-        const rows = videos.data.sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
-        await signAllImages(rows);
-        if (request !== revision) return;
-        return enter(member, rows);
+        await loadLibrary(member, request);
+        return;
       }
       const blocked = member.status === "blocked";
       showGate(blocked ? "Zugang gesperrt" : "Anfrage gesendet",
@@ -179,18 +312,21 @@
     }
   }
 
-  const videoFields = (row = {}) => `
+  const videoFields = (row = {}, plan = false, datesFirst = false) => `
         <label>Titel<input name="videoTitle" maxlength="150" value="${escapeText(row.title || "")}"
-          placeholder="Wird von YouTube übernommen"></label>
-        <label>Kategorie<select name="project">${Object.entries(series).map(([id, name]) =>
-          `<option value="${id}" ${id === row.project ? "selected" : ""}>${name}</option>`).join("")}</select></label>
+          ${plan ? 'required placeholder="Titel des geplanten Videos"' : 'placeholder="Wird von YouTube übernommen"'}></label>
+        <label>Kategorie<select name="project">${getCategories().map(cat =>
+          `<option value="${escapeText(cat.slug)}" ${cat.slug === row.project ? "selected" : ""}>${escapeText(cat.name)}</option>`).join("")}</select></label>
         <label>Beschreibung (optional)<textarea name="description" rows="${row.id ? 5 : 3}" maxlength="1500">
 ${escapeText(row.description || "")}</textarea></label>
-        <div role="alert"></div>`;
+        ${datesFirst ? "" : dateFields(row, plan)}
+        ${datesFirst ? "" : tagsField(row)}
+        ${plan || datesFirst ? "" : '<div role="alert"></div>'}`;
 
   function addVideo() {
     if (!account?.is_admin) return;
     const owner = account;
+    if (!studio.ready) return showPanel("Datenbank aktualisieren", "<p>Bitte zuerst supabase/studio.sql ausführen und neu laden.</p>");
     showPanel("Video hinzufügen", `
       <form id="video-form">
         <label>YouTube-Link<input name="link" type="text" inputmode="url" required autofocus
@@ -263,19 +399,17 @@ ${escapeText(row.description || "")}</textarea></label>
         return;
       }
       error.textContent = "";
-      const row = { title, youtube_id: current, project: project.value, description: description.value.trim() };
+      const row = { title, youtube_id: current, project: project.value, description: description.value.trim(), ...videoMetadata(form) };
       submit.disabled = link.disabled = true;
       submit.textContent = "Wird gespeichert …";
       try {
         const { data, error: failure } = await client.from("videos").insert(row).select().single();
         if (failure) throw failure;
         if (owner !== account) return;
-        videoRows.unshift(data);
-        setVideos(videoRows);
-        saved = readList();
+        manageQuery = "";
+        applyChange("videos", data);
         if (form.isConnected) panel.close();
-        if (route() !== "startseite") location.hash = "startseite";
-        else render();
+        if (!["startseite", "verwalten"].includes(route())) location.hash = "startseite";
         window.scrollTo(0, 0);
         notify("Video hinzugefügt");
       } catch (failure) {
@@ -292,19 +426,25 @@ ${escapeText(row.description || "")}</textarea></label>
 
   // Verkleinert das Bild im Browser. Dabei fallen auch Aufnahmeort und andere Metadaten weg.
   async function prepareImage(file) {
-    if (file.size > 20 * 1024 * 1024) throw new Error("Das Bild ist größer als 20 MB.");
+    if (file.size > 50 * 1024 * 1024) throw new Error("Das Bild ist größer als 50 MB.");
     const bitmap = await createImageBitmap(file).catch(() => {
       throw new Error("Dieses Bild lässt sich nicht öffnen. Nimm eine JPG-, PNG- oder WebP-Datei.");
     });
-    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, 2560 / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const context = canvas.getContext("2d");
+    context.imageSmoothingQuality = "high";
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     bitmap.close();
-    const encode = type => new Promise(resolve => canvas.toBlob(resolve, type, .85));
-    let blob = await encode("image/webp");
-    if (blob?.type !== "image/webp") blob = await encode("image/jpeg"); // Safari erzeugt kein WebP.
+    const encode = (type, quality) => new Promise(resolve => canvas.toBlob(resolve, type, quality));
+    let blob;
+    for (const quality of [.9, .8, .65]) { // Detailreiche Bilder stärker komprimieren, bis sie in den Bucket passen.
+      blob = await encode("image/webp", quality);
+      if (blob?.type !== "image/webp") blob = await encode("image/jpeg", quality); // Safari erzeugt kein WebP.
+      if (!blob || blob.size <= 2 * 1024 * 1024) break;
+    }
     if (!blob) throw new Error("Das Bild konnte nicht verarbeitet werden.");
     if (blob.size > 2 * 1024 * 1024) throw new Error("Das Bild ist auch verkleinert zu groß. Nimm ein anderes Bild.");
     return blob;
@@ -313,37 +453,408 @@ ${escapeText(row.description || "")}</textarea></label>
   const removeImage = path => images().remove([path]).catch(() => {});
 
   function saveError(failure, uploading) {
-    if (failure.code === "PGRST116") return "Das Video fehlt oder dein Konto hat keine Adminrechte mehr. Lade die Seite neu.";
+    if (failure.code === "PGRST116") return "Das Video oder die Freigabe hat sich geändert. Lade die Seite neu.";
     const status = Number(failure.statusCode || failure.status);
     if (["42501", "PGRST204", "42703"].includes(failure.code) || uploading && [400, 403, 404].includes(status)) {
-      return "Keine Schreibfreigabe. Prüfe deine Adminrolle und führe supabase/edit-videos.sql im SQL Editor aus.";
+      return "Keine Schreibfreigabe. Prüfe deine Adminrolle und führe die aktuellen SQL-Skripte im SQL Editor aus.";
     }
     return "Speichern fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.";
+  }
+
+  function nextFeaturedOrder() {
+    return Math.max(-1, ...videoRows.filter(r => r.featured).map(r => Number(r.featured_order) || 0)) + 1;
+  }
+
+  // Hilfsfunktion: extrahiert klickbare Wort-Chips aus einem Titel (inkl. „Vlog“ aus Komposita wie „LeipzigVlog“).
+  function titleWordChips(text) {
+    const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+    const chips = [];
+    const seen = new Set();
+    const push = word => {
+      const key = word.toLowerCase();
+      if (!word || seen.has(key)) return;
+      seen.add(key);
+      chips.push(word);
+    };
+    for (const w of words) {
+      push(w);
+      const vlogMatch = w.match(/(vlog)$/i);
+      if (vlogMatch && w.length > 4) push(vlogMatch[1]);
+    }
+    return chips;
+  }
+
+  // Visueller Live-Editor für „Im Fokus“: Schrift, Wort-Presets (Schweden Vlog u. v. m.) & separates Coverart.
+  function editHero(id) {
+    const row = videoRows.find(video => video.id === id);
+    const video = byId(id);
+    if (!account?.is_admin || !row || !row.youtube_id || !video) return;
+    if (!studio.editorReady) {
+      return showPanel("Datenbank aktualisieren", "<p>Für den „Im Fokus“-Editor bitte zuerst <code>supabase/editor.sql</code> im Supabase SQL Editor ausführen und neu laden.</p>");
+    }
+    const owner = account;
+    const initial = normalizeHeroStyle(row.hero_style, video);
+    const state = {
+      featured: Boolean(row.featured),
+      hero_position: safeHeroPosition(row.hero_position),
+      style: { ...initial },
+    };
+    let pickedHero = null;
+    let pickedHeroUrl = null;
+    let resetHeroCover = false;
+
+    showPanel("Im Fokus gestalten", `
+      <form id="hero-form">
+        <div class="hero-live-stage">
+          <div class="hero-live-canvas" id="hero-live-preview"></div>
+        </div>
+
+        <label class="tick featured-toggle">
+          <input type="checkbox" name="featured" ${state.featured ? "checked" : ""}>
+          Dieses Video auf der Startseite unter „Im Fokus“ anzeigen
+        </label>
+
+        <fieldset>
+          <legend>Coverart für „Im Fokus“ (Thumbnail bleibt unverändert)</legend>
+          <p class="image-state" id="hero-image-state" role="status"></p>
+          <div class="actions image-actions">
+            <button type="button" class="action secondary" data-hero-pick>${icon("image")}Eigenes Fokus-Coverart wählen</button>
+            <button type="button" class="action secondary" data-hero-reset>Video-Thumbnail verwenden</button>
+            <input type="file" name="heroFile" accept="image/jpeg,image/png,image/webp" aria-label="Eigenes Fokus-Coverart" hidden>
+          </div>
+          <div class="hero-subrow">
+            <span class="sub-label">Bildausschnitt</span>
+            <div class="choices compact" id="hero-pos-choices">${Object.entries(HERO_POSITIONS).map(([pos, label]) =>
+              `<button type="button" data-hero-pos="${pos}" aria-pressed="${state.hero_position === pos}">${label}</button>`).join("")}</div>
+          </div>
+          <small>Dieses Bild erscheint ausschließlich als großes Hintergrundbild bei „Im Fokus“. Das normale Thumbnail in den Videoreihen bleibt unberührt.</small>
+        </fieldset>
+
+        <fieldset>
+          <legend>Schrift &amp; Presets</legend>
+          <div class="date-fields">
+            <label>Anzeige-Titel (optional)
+              <input name="heroTitle" maxlength="150" value="${escapeText(state.style.title)}" placeholder="${escapeText(video.title.split(" | ")[0])}">
+            </label>
+            <label>Kopfzeile (Eyebrow)
+              <input name="heroEyebrow" maxlength="40" value="${escapeText(state.style.eyebrow)}" placeholder="Im Fokus">
+            </label>
+          </div>
+
+          <div class="hero-subrow">
+            <span class="sub-label">Wort oder Teil hervorheben (z. B. „Vlog“)</span>
+            <div class="word-chips" id="hero-word-chips"></div>
+            <input name="accentText" maxlength="60" value="${escapeText(state.style.accent_text === "__ALL__" ? "" : state.style.accent_text)}"
+              placeholder="Oder beliebiges Wort / Textteil tippen, z. B. Vlog">
+          </div>
+
+          <div class="hero-subrow">
+            <span class="sub-label">Akzent-Preset (für das gewählte Wort)</span>
+            <div class="preset-grid" id="hero-accent-presets"></div>
+          </div>
+
+          <div class="hero-subrow">
+            <span class="sub-label">Hauptschrift (Titel-Stil)</span>
+            <div class="style-grid" id="hero-title-styles">${Object.entries(HERO_TITLE_STYLES).map(([key, info]) =>
+              `<button type="button" class="style-card" data-title-style="${key}" aria-pressed="${state.style.title_style === key}">
+                <span class="style-sample hero-style-${key}">Eichstätt</span>
+                <small>${info.label}</small>
+              </button>`).join("")}</div>
+          </div>
+
+          <div class="hero-controls-row">
+            <div class="hero-subrow">
+              <span class="sub-label">Schriftgröße</span>
+              <div class="choices compact" id="hero-size-choices">${Object.entries(HERO_SIZES).map(([key, label]) =>
+                `<button type="button" data-hero-size="${key}" aria-pressed="${state.style.size === key}">${label}</button>`).join("")}</div>
+            </div>
+            <div class="hero-subrow">
+              <span class="sub-label">Akzentfarbe</span>
+              <div class="swatch-row" id="hero-color-swatches">
+                ${HERO_COLORS.map(hex => `<button type="button" class="swatch" data-hero-color="${hex}" style="--sw:${hex}"
+                  aria-label="Farbe ${hex}" aria-pressed="${state.style.color.toLowerCase() === hex}"></button>`).join("")}
+                <label class="swatch custom-swatch" title="Eigene Farbe wählen">
+                  <input type="color" name="heroColor" value="${state.style.color}" aria-label="Eigene Akzentfarbe">
+                </label>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        <div role="alert"></div>
+        <div class="editor-buttons">
+          <button class="action primary" type="submit">Speichern</button>
+          <button class="action secondary" type="button" data-hero-style-reset>Schrift zurücksetzen</button>
+        </div>
+      </form>`, { wide: true });
+
+    const form = $("#hero-form");
+    const { featured, heroFile, heroTitle, heroEyebrow, accentText, heroColor } = form.elements;
+    const previewBox = $("#hero-live-preview");
+    const imageState = $("#hero-image-state");
+    const wordChipsBox = $("#hero-word-chips");
+    const presetGrid = $("#hero-accent-presets");
+    const pickBtn = form.querySelector("[data-hero-pick]");
+    const resetBtn = form.querySelector("[data-hero-reset]");
+    const resetStyleBtn = form.querySelector("[data-hero-style-reset]");
+    const submitBtn = form.querySelector('[type="submit"]');
+    const error = form.querySelector('[role="alert"]');
+
+    panel.addEventListener("close", () => URL.revokeObjectURL(pickedHeroUrl), { once: true });
+
+    function currentDisplayTitle() {
+      return state.style.title.trim() || video.title.split(" | ")[0];
+    }
+
+    function currentBackdropSrc() {
+      if (pickedHeroUrl) return pickedHeroUrl;
+      if (resetHeroCover) return photo(video.cover);
+      return video.heroCover || photo(video.cover);
+    }
+
+    function syncWordChips() {
+      const display = currentDisplayTitle();
+      const chips = titleWordChips(display);
+      const selected = state.style.accent_text;
+      wordChipsBox.innerHTML = [
+        `<button type="button" class="word-chip" data-word-chip="" aria-pressed="${!selected}">Keines</button>`,
+        ...chips.map(w => `<button type="button" class="word-chip" data-word-chip="${escapeText(w)}"
+          aria-pressed="${selected.toLowerCase() === w.toLowerCase()}">${escapeText(w)}</button>`),
+        `<button type="button" class="word-chip" data-word-chip="__ALL__" aria-pressed="${selected === "__ALL__"}">Ganzer Titel</button>`,
+      ].join("");
+    }
+
+    function syncPresetCards() {
+      const sampleWord = state.style.accent_text && state.style.accent_text !== "__ALL__"
+        ? state.style.accent_text.slice(0, 12) : "Vlog";
+      presetGrid.innerHTML = Object.entries(HERO_ACCENT_PRESETS).map(([key, info]) => {
+        const sample = key === "none"
+          ? `<span class="preset-plain">${escapeText(sampleWord)}</span>`
+          : `<em class="hero-accent accent-${key}">${escapeText(sampleWord)}</em>`;
+        return `<button type="button" class="preset-card" data-accent-preset="${key}" style="--hero-accent:${state.style.color}"
+          aria-pressed="${state.style.accent_preset === key}">
+          <span class="preset-sample">${sample}</span>
+          <strong>${info.label}</strong>
+          <small>${info.desc}</small>
+        </button>`;
+      }).join("");
+    }
+
+    function syncImageState() {
+      const hasCustom = Boolean(pickedHero || (!resetHeroCover && row.hero_cover_path));
+      imageState.textContent = pickedHero
+        ? "Neues Fokus-Coverart ausgewählt. Es wird erst beim Speichern übernommen."
+        : hasCustom
+          ? "Eigenes Fokus-Coverart aktiv (Thumbnail bleibt unverändert)."
+          : resetHeroCover && row.hero_cover_path
+            ? "Verwendet wieder das Video-Thumbnail. Das Fokus-Coverart wird beim Speichern entfernt."
+            : "Verwendet aktuell das normale Video-Thumbnail.";
+      resetBtn.hidden = !hasCustom;
+    }
+
+    function syncPreview() {
+      syncWordChips();
+      syncPresetCards();
+      syncImageState();
+      previewBox.innerHTML = heroContentHtml(video, {
+        preview: true,
+        styleOverride: state.style,
+        backdropSrc: currentBackdropSrc(),
+        positionOverride: state.hero_position,
+      });
+      form.querySelectorAll("[data-title-style]").forEach(b =>
+        b.setAttribute("aria-pressed", b.dataset.titleStyle === state.style.title_style));
+      form.querySelectorAll("[data-hero-size]").forEach(b =>
+        b.setAttribute("aria-pressed", b.dataset.heroSize === state.style.size));
+      form.querySelectorAll("[data-hero-pos]").forEach(b =>
+        b.setAttribute("aria-pressed", b.dataset.heroPos === state.hero_position));
+      form.querySelectorAll("[data-hero-color]").forEach(b =>
+        b.setAttribute("aria-pressed", b.dataset.heroColor === state.style.color.toLowerCase()));
+      heroColor.value = state.style.color;
+    }
+
+    function busy(active, label = "Speichern") {
+      for (const element of form.elements) element.disabled = active;
+      form.querySelectorAll("button").forEach(b => b.disabled = active);
+      submitBtn.textContent = label;
+    }
+
+    featured.onchange = () => { state.featured = featured.checked; };
+    heroTitle.oninput = () => { state.style.title = heroTitle.value; syncPreview(); };
+    heroEyebrow.oninput = () => { state.style.eyebrow = heroEyebrow.value; syncPreview(); };
+    accentText.oninput = () => {
+      state.style.accent_text = accentText.value.trim();
+      if (state.style.accent_text && state.style.accent_preset === "none") state.style.accent_preset = "schweden";
+      syncPreview();
+    };
+    heroColor.oninput = () => { state.style.color = safeHexColor(heroColor.value); syncPreview(); };
+
+    form.addEventListener("click", event => {
+      const btn = event.target.closest("button");
+      if (!btn) return;
+      const d = btn.dataset;
+      if (d.wordChip !== undefined) {
+        state.style.accent_text = d.wordChip;
+        accentText.value = d.wordChip === "__ALL__" ? "" : d.wordChip;
+        if (d.wordChip && state.style.accent_preset === "none") state.style.accent_preset = "schweden";
+        if (!d.wordChip) state.style.accent_preset = "none";
+        syncPreview();
+      } else if (d.accentPreset) {
+        state.style.accent_preset = d.accentPreset;
+        if (d.accentPreset !== "none" && !state.style.accent_text) {
+          const chips = titleWordChips(currentDisplayTitle());
+          const smart = chips.find(w => /^vlog$/i.test(w)) || chips[chips.length - 1] || "__ALL__";
+          state.style.accent_text = smart;
+          accentText.value = smart === "__ALL__" ? "" : smart;
+        }
+        syncPreview();
+      } else if (d.titleStyle) {
+        state.style.title_style = d.titleStyle;
+        syncPreview();
+      } else if (d.heroSize) {
+        state.style.size = d.heroSize;
+        syncPreview();
+      } else if (d.heroPos) {
+        state.hero_position = d.heroPos;
+        syncPreview();
+      } else if (d.heroColor) {
+        state.style.color = safeHexColor(d.heroColor);
+        syncPreview();
+      }
+    });
+
+    pickBtn.onclick = () => heroFile.click();
+    resetBtn.onclick = () => {
+      URL.revokeObjectURL(pickedHeroUrl);
+      pickedHero = null;
+      pickedHeroUrl = null;
+      resetHeroCover = true;
+      error.textContent = "";
+      syncPreview();
+    };
+    resetStyleBtn.onclick = () => {
+      state.style = {
+        title: "", eyebrow: "", title_style: "compact", size: "md",
+        accent_text: "", accent_preset: "none", color: "#ffce25",
+      };
+      heroTitle.value = "";
+      heroEyebrow.value = "";
+      accentText.value = "";
+      syncPreview();
+    };
+    heroFile.onchange = async () => {
+      const source = heroFile.files[0];
+      if (!source) return;
+      error.textContent = "";
+      busy(true, "Coverart wird vorbereitet …");
+      try {
+        const blob = await prepareImage(source);
+        if (form.isConnected && panel.open) {
+          URL.revokeObjectURL(pickedHeroUrl);
+          pickedHero = blob;
+          pickedHeroUrl = URL.createObjectURL(blob);
+          resetHeroCover = false;
+          syncPreview();
+        }
+      } catch (failure) {
+        error.textContent = failure.message;
+      } finally {
+        heroFile.value = "";
+        busy(false);
+      }
+    };
+
+    syncPreview();
+
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (submitBtn.disabled || owner !== account) return;
+      error.textContent = "";
+      const cleanStyle = {
+        title: state.style.title.trim().slice(0, 150),
+        eyebrow: state.style.eyebrow.trim().slice(0, 40),
+        title_style: state.style.title_style,
+        size: state.style.size,
+        accent_text: state.style.accent_text.trim().slice(0, 60),
+        accent_preset: state.style.accent_preset,
+        color: safeHexColor(state.style.color),
+      };
+      const patch = {
+        featured: state.featured,
+        hero_position: safeHeroPosition(state.hero_position),
+        hero_style: cleanStyle,
+      };
+      if (state.featured && !row.featured) patch.featured_order = nextFeaturedOrder();
+      if (resetHeroCover && row.hero_cover_path) patch.hero_cover_path = null;
+      busy(true, "Wird gespeichert …");
+      let uploading = false;
+      try {
+        if (pickedHero) {
+          uploading = true;
+          const path = `${id}/${crypto.randomUUID()}.${pickedHero.type === "image/webp" ? "webp" : "jpg"}`;
+          const upload = await images().upload(path, pickedHero, { contentType: pickedHero.type, cacheControl: "31536000" });
+          if (upload.error) throw upload.error;
+          uploading = false;
+          patch.hero_cover_path = path;
+        }
+        const { data, error: failure } = await client.from("videos").update(patch).eq("id", id).select().single();
+        if (failure) {
+          if (pickedHero && failure.code) removeImage(patch.hero_cover_path);
+          throw failure;
+        }
+        if ("hero_cover_path" in patch && row.hero_cover_path) removeImage(row.hero_cover_path);
+        data.thumbnail_url = row.thumbnail_url;
+        if (data.hero_cover_path === row.hero_cover_path) data.hero_cover_url = row.hero_cover_url;
+        else if (data.hero_cover_path) await signImages([data]);
+        else data.hero_cover_url = null;
+        if (owner !== account) return;
+        applyChange("videos", data);
+        if (form.isConnected) panel.close();
+        notify("Im Fokus gespeichert");
+      } catch (failure) {
+        error.textContent = saveError(failure, uploading);
+      } finally {
+        busy(false);
+      }
+    };
   }
 
   function editVideo(id) {
     const row = videoRows.find(video => video.id === id);
     if (!account?.is_admin || !row) return;
     const owner = account;
-    showPanel("Video bearbeiten", `
+    if (!row.youtube_id) return editor("timeline", row);
+    const datesFirst = manageTab === "timeline";
+    showPanel(datesFirst ? "Timeline bearbeiten" : "Video bearbeiten", `
       <form id="video-form">
+        ${datesFirst ? `<strong>${escapeText(row.title)}</strong>${dateFields(row, false)}${tagsField(row)}
+          <button class="action primary" type="submit">Speichern</button>
+          <details><summary>Weitere Videodetails</summary>` : ""}
         <div class="cover"><img alt="Vorschaubild"></div>
         <p class="image-state" role="status"></p>
         <div class="actions image-actions">
-          <button type="button" class="action secondary" data-pick>Eigenes Bild wählen</button>
+          <button type="button" class="action secondary" data-pick>Eigenes Thumbnail wählen</button>
           <button type="button" class="action secondary" data-reset>YouTube-Bild verwenden</button>
           <input type="file" name="file" accept="image/jpeg,image/png,image/webp" aria-label="Eigenes Bild" hidden>
         </div>
-        ${videoFields(row)}
-        <button class="action primary" type="submit">Speichern</button>
+        ${videoFields(row, false, datesFirst)}
+        ${!datesFirst && studio.editorReady ? `<fieldset><legend>Im Fokus (Startbild)</legend>
+          <label class="tick"><input type="checkbox" name="featured" ${row.featured ? "checked" : ""}>Auf der Startseite unter „Im Fokus“ anzeigen</label>
+          <div class="actions image-actions">
+            <button type="button" class="action secondary" data-open-hero>${icon("sparkles")}Schrift, Presets &amp; eigenes Fokus-Coverart anpassen</button>
+          </div>
+          <small>Fokus-Coverart und Titel-Schrift können getrennt vom Video-Thumbnail gestaltet werden.</small>
+        </fieldset>` : ""}
+        ${datesFirst ? '</details><div role="alert"></div>' : '<button class="action primary" type="submit">Speichern</button>'}
       </form>`);
     const form = $("#video-form");
-    const { file, videoTitle, project, description } = form.elements;
+    const { file, videoTitle, project, description, featured } = form.elements;
     const preview = form.querySelector("img");
     const state = form.querySelector(".image-state");
     const error = form.querySelector('[role="alert"]');
     const pick = form.querySelector("[data-pick]");
     const reset = form.querySelector("[data-reset]");
+    const openHeroBtn = form.querySelector("[data-open-hero]");
     const submit = form.querySelector('[type="submit"]');
     const youtubeImage = thumbnail(row.youtube_id);
     const unavailable = "Das eigene Bild ist gerade nicht abrufbar. Zu sehen ist das YouTube-Bild.";
@@ -351,6 +862,13 @@ ${escapeText(row.description || "")}</textarea></label>
     let picked; // Neues, noch nicht gespeichertes Bild
     let useYoutube = !row.thumbnail_path;
     let pickedUrl;
+
+    if (openHeroBtn) {
+      openHeroBtn.onclick = () => {
+        panel.close();
+        editHero(id);
+      };
+    }
 
     function setImage(blob, youtube = false) {
       URL.revokeObjectURL(pickedUrl);
@@ -402,7 +920,16 @@ ${escapeText(row.description || "")}</textarea></label>
     form.onsubmit = async event => {
       event.preventDefault();
       if (submit.disabled || owner !== account) return;
-      const values = { title: videoTitle.value.trim(), project: project.value, description: description.value.trim() };
+      const values = {
+        title: videoTitle.value.trim(),
+        project: project.value,
+        description: description.value.trim(),
+        ...videoMetadata(form, row),
+      };
+      if (featured && studio.editorReady) {
+        values.featured = featured.checked;
+        if (featured.checked && !row.featured) values.featured_order = nextFeaturedOrder();
+      }
       if (!values.title || values.title.length > 150) {
         error.textContent = values.title ? "Der Titel darf höchstens 150 Zeichen lang sein." : "Bitte gib einen Titel ein.";
         videoTitle.focus();
@@ -427,19 +954,20 @@ ${escapeText(row.description || "")}</textarea></label>
           uploading = false;
           patch.thumbnail_path = path;
         }
-        const { data, error: failure } = await client.from("videos").update(patch).eq("id", id).select().single();
+        const update = client.from("videos").update(patch).eq("id", id);
+        if (patch.tag_ids) update.eq("tag_ids", "{" + row.tag_ids.join(",") + "}");
+        const { data, error: failure } = await update.select().single();
         if (failure) {
           // Ohne Code ist offen, ob die Änderung ankam. Dann bleibt das hochgeladene Bild liegen.
           if (picked && failure.code) removeImage(patch.thumbnail_path);
           throw failure;
         }
         if ("thumbnail_path" in patch && row.thumbnail_path) removeImage(row.thumbnail_path);
+        data.hero_cover_url = row.hero_cover_url;
         if (data.thumbnail_path === row.thumbnail_path) data.thumbnail_url = row.thumbnail_url;
         else await signImages([data]);
         if (owner !== account) return;
-        videoRows = videoRows.map(video => video.id === id ? data : video);
-        setVideos(videoRows);
-        render();
+        applyChange("videos", data);
         if (form.isConnected) panel.close();
         app.querySelector(`[data-edit="${id}"]`)?.focus({ preventScroll: true });
         notify("Änderungen gespeichert");
@@ -452,9 +980,136 @@ ${escapeText(row.description || "")}</textarea></label>
     };
   }
 
+  // Schnelle Studio-Aktionen für Im Fokus, Zeilen-Reihenfolge & Kategorien.
+  async function focusToggle(id, add) {
+    const row = videoRows.find(v => v.id === id);
+    if (!row || !account?.is_admin || !studio.editorReady) return;
+    const patch = add ? { featured: true, featured_order: nextFeaturedOrder() } : { featured: false };
+    const { data, error } = await client.from("videos").update(patch).eq("id", id).select().single();
+    if (error) return notify("Änderung fehlgeschlagen");
+    data.thumbnail_url = row.thumbnail_url;
+    data.hero_cover_url = row.hero_cover_url;
+    applyChange("videos", data);
+    notify(add ? "Zu „Im Fokus“ hinzugefügt" : "Aus „Im Fokus“ entfernt");
+  }
+
+  async function focusMove(id, delta) {
+    if (!account?.is_admin || !studio.editorReady) return;
+    const pinned = videoRows.filter(r => r.youtube_id && r.featured)
+      .sort((a, b) => (Number(a.featured_order) || 0) - (Number(b.featured_order) || 0) || b.created_at.localeCompare(a.created_at));
+    const idx = pinned.findIndex(r => r.id === id);
+    const target = idx + delta;
+    if (idx < 0 || target < 0 || target >= pinned.length) return;
+    [pinned[idx], pinned[target]] = [pinned[target], pinned[idx]];
+    const updates = pinned.map((r, pos) =>
+      client.from("videos").update({ featured_order: pos }).eq("id", r.id).select().single()
+    );
+    const results = await Promise.all(updates);
+    if (results.some(r => r.error)) return notify("Reihenfolge konnte nicht gespeichert werden");
+    for (const res of results) {
+      const old = videoRows.find(v => v.id === res.data.id);
+      if (old) {
+        res.data.thumbnail_url = old.thumbnail_url;
+        res.data.hero_cover_url = old.hero_cover_url;
+      }
+      applyChange("videos", res.data);
+    }
+    notify("Reihenfolge aktualisiert");
+  }
+
+  async function rowMove(id, delta) {
+    if (!account?.is_admin || !studio.editorReady) return;
+    const rows = [...studio.homeRows].sort((a, b) => (Number(a.position) || 0) - (Number(b.position) || 0));
+    const idx = rows.findIndex(r => r.id === id);
+    const target = idx + delta;
+    if (idx < 0 || target < 0 || target >= rows.length) return;
+    [rows[idx], rows[target]] = [rows[target], rows[idx]];
+    const results = await Promise.all(rows.map((r, pos) =>
+      client.from("home_rows").update({ position: pos }).eq("id", r.id).select().single()
+    ));
+    if (results.some(r => r.error)) return notify("Reihenfolge konnte nicht gespeichert werden");
+    for (const res of results) applyChange("home_rows", res.data);
+    notify("Zeilenreihenfolge gespeichert");
+  }
+
+  async function rowToggle(id) {
+    const row = studio.homeRows.find(r => r.id === id);
+    if (!row || !account?.is_admin || !studio.editorReady) return;
+    const { data, error } = await client.from("home_rows").update({ visible: !row.visible }).eq("id", id).select().single();
+    if (error) return notify("Zeile konnte nicht geändert werden");
+    applyChange("home_rows", data);
+    notify(data.visible ? "Zeile eingeblendet" : "Zeile ausgeblendet");
+  }
+
+  async function categoryMove(slug, delta) {
+    if (!account?.is_admin || !studio.editorReady) return;
+    const cats = [...studio.categories].sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0) || a.name.localeCompare(b.name, "de"));
+    const idx = cats.findIndex(c => c.slug === slug);
+    const target = idx + delta;
+    if (idx < 0 || target < 0 || target >= cats.length) return;
+    [cats[idx], cats[target]] = [cats[target], cats[idx]];
+    const results = await Promise.all(cats.map((c, pos) =>
+      client.from("categories").update({ sort_order: pos }).eq("slug", c.slug).select().single()
+    ));
+    if (results.some(r => r.error)) return notify("Reihenfolge konnte nicht gespeichert werden");
+    for (const res of results) applyChange("categories", res.data);
+    notify("Kategorie-Reihenfolge gespeichert");
+  }
+
+  async function reassignCategory(oldSlug, newSlug) {
+    const res = await client.from("videos").update({ project: newSlug }).eq("project", oldSlug).select();
+    if (res.error) throw new Error("Videos konnten nicht verschoben werden.");
+    for (const updated of (res.data || [])) {
+      const old = videoRows.find(v => v.id === updated.id);
+      if (old) {
+        updated.thumbnail_url = old.thumbnail_url;
+        updated.hero_cover_url = old.hero_cover_url;
+      }
+      applyChange("videos", updated);
+    }
+  }
+
+  function editor(type, row = {}) {
+    openEditor(type, row, { client, videoFields, youtubeId, applyChange, reassignCategory });
+  }
+
   app.addEventListener("click", event => {
-    const button = event.target.closest("[data-edit]");
-    if (button) editVideo(button.dataset.edit);
+    if (!account?.is_admin || route() !== "verwalten" || !studio.ready) return;
+    const button = event.target.closest("button");
+    if (!button) return;
+    const {
+      edit, tag, group, post, category, homeRow,
+      focusAdd, focusRemove, focusMove: fMove,
+      rowMove: rMove, rowToggle: rToggle, catMove: cMove,
+      new: create
+    } = button.dataset;
+    if (edit) return editVideo(edit);
+    if (focusAdd) return focusToggle(focusAdd, true);
+    if (focusRemove) return focusToggle(focusRemove, false);
+    if (fMove) {
+      const [id, d] = fMove.split(":");
+      return focusMove(id, Number(d));
+    }
+    if (rMove) {
+      const [id, d] = rMove.split(":");
+      return rowMove(id, Number(d));
+    }
+    if (rToggle) return rowToggle(rToggle);
+    if (cMove) {
+      const [slug, d] = cMove.split(":");
+      return categoryMove(slug, Number(d));
+    }
+    if (create === "videos") return addVideo();
+    if (create === "review") return review();
+    if (create) return editor(create);
+    if (category) return editor("category", studio.categories.find(c => c.slug === category) || {});
+    if (homeRow) return editor("home-row", studio.homeRows.find(r => r.id === homeRow) || {});
+    if (tag) return editor("tag", studio.tags.find(t => t.id === tag));
+    if (group) return editor("group", studio.groups.find(g => g.id === group));
+    if (post) {
+      const row = studio.posts.find(p => p.id === post);
+      editor(row.kind, row);
+    }
   });
 
   async function review() {
@@ -484,9 +1139,11 @@ ${escapeText(row.description || "")}</textarea></label>
           return action(label, async () => {
             controls.querySelectorAll("button").forEach(button => button.disabled = true);
             try {
-              const result = await client.from("members").update({status: next})
+              const result = await client.from("members").update({ status: next })
                 .eq("id", member.id).eq("status", member.status).select("id").single();
               if (result.error) throw result.error;
+              if (!target.isConnected || !account?.is_admin) return;
+              applyChange("members", { ...member, status: next });
               await review();
             } catch {
               state.textContent = "Änderung fehlgeschlagen. Bitte neu laden.";
@@ -515,10 +1172,22 @@ ${escapeText(row.description || "")}</textarea></label>
       const manageLink = document.createElement("a");
       manageLink.className = "action secondary";
       manageLink.href = "#verwalten";
-      manageLink.textContent = "Videos verwalten";
+      manageLink.textContent = "Website-Editor";
+      manageLink.onclick = () => { manageTab = "videos"; manageQuery = ""; if (route() === "verwalten") render(); };
       actions.append(action("+ Video hinzufügen", addVideo, true), manageLink, action("Freigaben", review));
     }
     actions.append(account.preview ? action("Zur Anmeldung", () => location.reload()) : logout());
+  };
+
+  window.vibesStudioHost = {
+    getClient: () => client || null,
+    prepareImage,
+    images,
+    removeImage,
+    signUrls: async paths => (await signUrls(paths)) || new Map(),
+    onCollectionsChanged: () => { changeVersion++; render(); },
+    openHeroEditor: id => editHero(id),
+    openVideoEditor: id => editVideo(id),
   };
 
   async function start() {

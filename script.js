@@ -17,35 +17,210 @@ const icons = {
   bookmark: '<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1z"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.3"/>',
   edit: '<path d="m4 20 1-5L16 4a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L9 19zM14 6l4 4"/>',
+  sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  sparkles: '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/><path d="M19 3v4m2-2h-4"/>',
+  layers: '<path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="m3 3 18 18"/><path d="M10.6 10.6a3 3 0 0 0 4.2 4.2"/><path d="M9.9 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.3M6.6 6.6C4 8.3 2 12 2 12s3.5 7 10 7a10.2 10.2 0 0 0 4.7-1.1"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5L5 20"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"/>',
+  volumeOn: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a9 9 0 0 1 0 14"/>',
+  volumeOff: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="m22 9-6 6m0-6 6 6"/>',
 };
 
 function icon(name) {
   return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
+    stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || ""}</svg>`;
 }
 
 document.querySelectorAll("[data-icon]").forEach(el => el.innerHTML = icon(el.dataset.icon));
 
+// Standard-Kategorien und Startseiten-Zeilen (werden bei aktivem Editor durch Supabase ersetzt).
+const defaultCategories = [
+  { slug: "vlogs", name: "Vlogs", parent_group: "vlogs", sort_order: 0, in_nav: true },
+  { slug: "huettenparty", name: "HüttenParty", parent_group: "vlogs", sort_order: 1, in_nav: false },
+  { slug: "gaming", name: "Gaming", parent_group: "gaming", sort_order: 2, in_nav: true },
+  { slug: "classcraft-3", name: "ClassCraft 3", parent_group: "gaming", sort_order: 3, in_nav: false },
+  { slug: "classcraft-2", name: "ClassCraft 2", parent_group: "gaming", sort_order: 4, in_nav: false },
+  { slug: "manhunt", name: "ManHunt", parent_group: "gaming", sort_order: 5, in_nav: false },
+  { slug: "the-finals", name: "The Finals", parent_group: "gaming", sort_order: 6, in_nav: false },
+];
+
+const defaultHomeRows = [
+  { id: "row-latest", title: "Neu hinzugefügt", source_type: "latest", source_value: "", position: 0, visible: true, max_items: 5 },
+  { id: "row-vlogs", title: "Vlogs", source_type: "group", source_value: "vlogs", position: 1, visible: true, max_items: 5 },
+  { id: "row-gaming", title: "Gaming", source_type: "group", source_value: "gaming", position: 2, visible: true, max_items: 5 },
+  { id: "row-collections", title: "Sammlungen", source_type: "collections", source_value: "", position: 3, visible: true, max_items: 5 },
+  { id: "row-news", title: "News", source_type: "news", source_value: "", position: 4, visible: true, max_items: 3 },
+];
+
+const coreLabels = {
+  startseite: "Startseite", alle: "Alle Videos", vlogs: "Vlogs", gaming: "Gaming",
+  sammlungen: "Sammlungen", timeline: "Timeline", liste: "Meine Liste",
+  verwalten: "Verwaltung", news: "News", roadmap: "Roadmap",
+};
+
+let categories = defaultCategories.map(c => ({ ...c }));
+let homeRows = defaultHomeRows.map(r => ({ ...r }));
+const labels = { ...coreLabels, ...series };
+
+const getCategories = () => categories;
+const getHomeRows = () => homeRows;
+const categoryBySlug = slug => categories.find(c => c.slug === slug) || null;
+const categoryLabel = slug => series[slug] || labels[slug] || slug;
+
+function categoryGroup(slug) {
+  const found = categoryBySlug(slug);
+  if (found) return found.parent_group;
+  if (["vlogs", "huettenparty"].includes(slug)) return "vlogs";
+  return "gaming";
+}
+
+function setCategories(list) {
+  const source = Array.isArray(list) && list.length ? list : defaultCategories;
+  categories = [...source].map(c => ({
+    slug: c.slug,
+    name: c.name,
+    parent_group: c.parent_group || (["vlogs", "huettenparty"].includes(c.slug) ? "vlogs" : "gaming"),
+    sort_order: Number(c.sort_order) || 0,
+    in_nav: Boolean(c.in_nav),
+  })).sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "de"));
+
+  for (const key of Object.keys(series)) delete series[key];
+  for (const key of Object.keys(labels)) delete labels[key];
+  Object.assign(labels, coreLabels);
+  for (const cat of categories) {
+    series[cat.slug] = cat.name;
+    labels[cat.slug] = cat.name;
+  }
+  renderNav();
+}
+
+function setHomeRows(list) {
+  const source = Array.isArray(list) && list.length ? list : defaultHomeRows;
+  homeRows = [...source].map((row, index) => ({
+    id: row.id,
+    title: row.title,
+    source_type: row.source_type,
+    source_value: row.source_value || "",
+    position: Number.isFinite(Number(row.position)) ? Number(row.position) : index,
+    visible: row.visible !== false,
+    max_items: Math.max(1, Math.min(20, Number(row.max_items) || 5)),
+  })).sort((a, b) => a.position - b.position);
+}
+
+// Schrift- und Design-Presets für „Im Fokus“.
+const HERO_TITLE_STYLES = {
+  classic: { label: "Kino-Standard", desc: "Groß & kräftig" },
+  compact: { label: "Kompakt", desc: "Für längere Titel" },
+  script: { label: "Handschrift", desc: "Caveat komplett" },
+  poster: { label: "Filmplakat", desc: "Großbuchstaben" },
+  editorial: { label: "Editorial", desc: "Edle Serife" },
+  gaming: { label: "Gaming", desc: "Schräg & kraftvoll" },
+  minimal: { label: "Minimal", desc: "Schlank & modern" },
+};
+
+const HERO_ACCENT_PRESETS = {
+  none: { label: "Kein Akzent", desc: "Schlicht" },
+  schweden: { label: "Schweden Vlog", desc: "Handschrift + Schwung" },
+  "script-clean": { label: "Handschrift", desc: "Leicht schräg" },
+  marker: { label: "Marker", desc: "Pinsel-Highlight" },
+  neon: { label: "Kino-Neon", desc: "Leuchtender Schein" },
+  outline: { label: "Umriss", desc: "Kontur-Schrift" },
+  badge: { label: "Sticker", desc: "Kräftiges Label" },
+  "serif-italic": { label: "Editorial", desc: "Kursive Serife" },
+  gradient: { label: "Verlauf", desc: "Goldener Glanz" },
+};
+
+const HERO_SIZES = { sm: "Klein", md: "Normal", lg: "Groß", xl: "Extra Groß" };
+const HERO_COLORS = ["#ffce25", "#ffffff", "#67d4ff", "#ff6b7a", "#5ee6b8", "#c094ff", "#ff9f43"];
+const HERO_POSITIONS = {
+  "76% 24%": "Standard",
+  "50% 50%": "Mitte",
+  "50% 18%": "Oben",
+  "50% 82%": "Unten",
+  "22% 35%": "Links",
+  "82% 35%": "Rechts",
+};
+
+const safeHexColor = color => /^#[0-9a-fA-F]{6}$/.test(color || "") ? color : "#ffce25";
+const safeHeroPosition = pos =>
+  Object.hasOwn(HERO_POSITIONS, pos) || /^\d{1,3}%\s+\d{1,3}%$/.test(pos || "") ? pos : "76% 24%";
+
+function normalizeHeroStyle(raw, video = null) {
+  const input = raw && typeof raw === "object" ? raw : {};
+  const isDemoSchweden = video?.id === "schweden" && !Object.keys(input).length;
+  if (isDemoSchweden) {
+    return {
+      title: "", eyebrow: "", title_style: "classic", size: "md",
+      accent_text: "Vlog", accent_preset: "schweden", color: "#ffce25",
+    };
+  }
+  const hasCustom = Object.keys(input).length > 0;
+  const fallbackTitleStyle = !hasCustom && (video?.youtube || slide > 0) ? "compact" : "classic";
+  return {
+    title: typeof input.title === "string" ? input.title.trim().slice(0, 150) : "",
+    eyebrow: typeof input.eyebrow === "string" ? input.eyebrow.trim().slice(0, 40) : "",
+    title_style: Object.hasOwn(HERO_TITLE_STYLES, input.title_style) ? input.title_style : fallbackTitleStyle,
+    size: Object.hasOwn(HERO_SIZES, input.size) ? input.size : "md",
+    accent_text: typeof input.accent_text === "string" ? input.accent_text.trim().slice(0, 60) : "",
+    accent_preset: Object.hasOwn(HERO_ACCENT_PRESETS, input.accent_preset) ? input.accent_preset : "none",
+    color: safeHexColor(input.color),
+  };
+}
+
+function renderHeroTitleHtml(displayTitle, style) {
+  const text = displayTitle || "";
+  const preset = style.accent_preset;
+  const accent = style.accent_text;
+  if (!preset || preset === "none" || !accent) return escapeText(text);
+  if (accent === "__ALL__") {
+    return `<em class="hero-accent accent-${preset}">${escapeText(text)}</em>`;
+  }
+  const lower = text.toLowerCase();
+  const needle = accent.toLowerCase();
+  const idx = lower.indexOf(needle);
+  if (idx === -1) return escapeText(text);
+  const before = text.slice(0, idx);
+  const matched = text.slice(idx, idx + accent.length);
+  const after = text.slice(idx + accent.length);
+  return `${escapeText(before)}<em class="hero-accent accent-${preset}">${escapeText(matched)}</em>${escapeText(after)}`;
+}
+
 let catalog = examples;
 let milestones = exampleMilestones;
 const byId = id => catalog.find(video => video.id === id);
-const thumbnail = id => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
-const photo = name => name.startsWith("https:") ? name :
+const withoutHd = new Set(); // Videos, für die YouTube kein HD-Bild hat
+const thumbnail = id => `https://i.ytimg.com/vi/${id}/${withoutHd.has(id) ? "hqdefault" : "hq720"}.jpg`;
+const photo = name => !name ? "" : name.startsWith("https:") || name.startsWith("blob:") ? name :
   name.startsWith("yt:") ? thumbnail(name.slice(3)) : `assets/${name}.webp`;
 const rowCover = row => row.thumbnail_url || "yt:" + row.youtube_id;
-const year = video => video.year || video.date.slice(0, 4);
-const gaming = video => !["vlogs", "huettenparty"].includes(video.project);
+const year = video => video.year || (video.date ? video.date.slice(0, 4) : "");
+const gaming = video => categoryGroup(video.project) === "gaming";
+const isVlog = video => categoryGroup(video.project) === "vlogs";
 const demoHighlights = ["schweden", "kochen", "seefeld", "turnier"].map(byId);
 const demoLatest = ["weihnachten", "kochen", "eichstaett", "turnier", "seefeld"].map(byId);
 let highlights = demoHighlights;
 let latest = demoLatest;
-const escapeText = text => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+const escapeText = text => String(text ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
   .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
 // Ist ein eigenes Bild nicht abrufbar, erscheint wieder das YouTube-Bild.
 function coverImage(video, attributes = "") {
-  const fallback = video.cover.startsWith("https:") ? `data-fallback="${thumbnail(video.youtube)}"` : "";
+  const fallback = video.cover?.startsWith("https:") && video.youtube
+    ? `data-fallback="${thumbnail(video.youtube)}"` : "";
   return `<img src="${escapeText(photo(video.cover))}" ${fallback} ${attributes} alt="">`;
+}
+
+// Für „Im Fokus“ darf ein separates Coverart gesetzt sein, ohne das Thumbnail zu verändern.
+function heroBackdropImage(video, attributes = "", overrideSrc = null, positionOverride = null) {
+  const custom = overrideSrc || video.heroCover;
+  const src = custom ? photo(custom) : photo(video.cover);
+  const fallbackTarget = custom ? photo(video.cover)
+    : video.cover?.startsWith("https:") && video.youtube ? thumbnail(video.youtube) : "";
+  const fallback = fallbackTarget && fallbackTarget !== src ? `data-fallback="${escapeText(fallbackTarget)}"` : "";
+  const pos = safeHeroPosition(positionOverride || video.heroPosition);
+  return `<img src="${escapeText(src)}" ${fallback} style="object-position:${pos}" ${attributes} alt="">`;
 }
 
 document.addEventListener("error", ({ target }) => {
@@ -55,29 +230,46 @@ document.addEventListener("error", ({ target }) => {
   target.src = fallback;
 }, true);
 
-function setVideos(rows) {
+// Fehlt das HD-Bild, liefert YouTube einen grauen Platzhalter mit 120 Pixeln Breite. Dann die kleine Fassung laden.
+document.addEventListener("load", ({ target }) => {
+  if (target.naturalWidth !== 120) return;
+  const id = target.src.match(/^https:\/\/i\.ytimg\.com\/vi\/([\w-]+)\/hq720\.jpg$/)?.[1];
+  if (!id) return;
+  withoutHd.add(id);
+  target.src = thumbnail(id);
+}, true);
+
+function setVideos(rows, preview = false) {
   slide = 0;
-  if (!rows.length) {
+  if (preview) {
+    setCategories(defaultCategories);
+    setHomeRows(defaultHomeRows);
     catalog = examples;
     milestones = exampleMilestones;
     highlights = demoHighlights;
     latest = demoLatest;
+    window.vibesCollections?.setPreview?.();
     return;
   }
-  catalog = rows.map(row => ({
-    id: row.id, youtube: row.youtube_id, cover: rowCover(row), ownCover: Boolean(row.thumbnail_path),
+  milestones = rows.map(row => ({
+    id: row.id, youtube: row.youtube_id, cover: rowCover(row),
+    heroCover: row.hero_cover_url || null,
+    ownCover: Boolean(row.thumbnail_path),
+    ownHeroCover: Boolean(row.hero_cover_path),
+    heroPosition: row.hero_position || "76% 24%",
+    heroStyle: row.hero_style && typeof row.hero_style === "object" ? row.hero_style : {},
+    featured: Boolean(row.featured),
+    featuredOrder: Number(row.featured_order) || 0,
     title: row.title, description: row.description || "", project: row.project || "vlogs",
-    date: row.created_at?.slice(0, 10) || "", duration: "YouTube"
+    date: row.release_date || row.created_at?.slice(0, 10) || "", event: row.event_date,
+    release: row.release_date, tags: row.tag_ids || [], planned: !row.youtube_id, duration: "YouTube"
   }));
-  milestones = catalog.filter(v => v.date);
-  highlights = catalog.slice(0, 4);
+  catalog = milestones.filter(video => !video.planned);
+  const pinned = catalog.filter(video => video.featured)
+    .sort((a, b) => a.featuredOrder - b.featuredOrder || b.date.localeCompare(a.date));
+  highlights = pinned.length ? pinned : catalog.slice(0, 4);
   latest = catalog.slice(0, 5);
 }
-
-const labels = {
-  startseite: "Startseite", alle: "Alle Videos", gaming: "Gaming", timeline: "Timeline",
-  liste: "Meine Liste", verwalten: "Videos verwalten", ...series,
-};
 
 let account = null;
 let saved = new Set();
@@ -126,22 +318,48 @@ function toggleSaved(id) {
   if (route() === "liste") render();
 }
 
-function hero() {
-  const video = highlights[slide];
-  const title = video.id === "schweden" ? 'Schweden <em>Vlog</em>' : escapeText(video.title);
-  const minutes = video.duration.split(":")[0];
+function heroContentHtml(video, { preview = false, styleOverride = null, backdropSrc = null, positionOverride = null } = {}) {
+  const [rawName, ...extra] = video.title.split(" | ");
+  const style = normalizeHeroStyle(styleOverride ?? video.heroStyle, video);
+  const displayName = style.title || rawName;
+  const titleHtml = renderHeroTitleHtml(displayName, style);
+  const eyebrowText = style.eyebrow || "Im Fokus";
+  const minutes = (video.duration || "").split(":")[0];
+  const metaHtml = video.youtube
+    ? [escapeText(categoryLabel(video.project)), ...extra.map(escapeText)].filter(Boolean).join("<i></i>")
+    : `${year(video)}<i></i>${minutes} Min.<i></i>${escapeText(slide ? categoryLabel(video.project) : "Reisevlog")} <b>HD</b>`;
+  const classes = [
+    `hero-style-${style.title_style}`,
+    `hero-size-${style.size}`,
+    style.title_style === "compact" ? "alternate" : "",
+  ].filter(Boolean).join(" ");
+  const imgAttrs = preview ? 'class="backdrop"' : 'class="backdrop" fetchpriority="high"';
   return `
-    ${coverImage(video, 'class="backdrop" fetchpriority="high"')}
-    <div class="hero-copy">
-      <div class="eyebrow"><span></span>Im Fokus</div>
-      <h1 class="${slide || video.youtube ? "alternate" : ""}">${title}</h1>
-      <div class="meta">${video.youtube ? series[video.project] + " · YouTube" : `${year(video)}<i></i>${minutes} Min.<i></i>${slide ? series[video.project] : "Reisevlog"} <b>HD</b>`}</div>
+    ${heroBackdropImage(video, imgAttrs, backdropSrc, positionOverride)}
+    <div class="hero-copy" style="--hero-accent:${style.color}">
+      <div class="eyebrow"><span></span>${escapeText(eyebrowText)}</div>
+      <h1 class="${classes}">${titleHtml}</h1>
+      <div class="meta">${metaHtml}</div>
       <p>${escapeText(video.description || "")}</p>
       <div class="actions">
-        <button class="action primary" data-open="${video.id}">${icon("play")}${video.youtube ? "Abspielen" : "Vorschau"}</button>
-        ${listButton(video.id)}
+        ${preview
+          ? `<span class="action primary" aria-hidden="true">${icon("play")}${video.youtube ? "Abspielen" : "Vorschau"}</span>`
+          : `<button type="button" class="action primary" data-open="${video.id}">${icon("play")}${video.youtube ? "Abspielen" : "Vorschau"}</button>`}
+        ${preview ? `<span class="action secondary" aria-hidden="true">${icon("plus")}Meine Liste</span>` : listButton(video.id)}
       </div>
-    </div>
+    </div>`;
+}
+
+function hero() {
+  if (!highlights.length) return "";
+  if (slide >= highlights.length) slide = 0;
+  const video = highlights[slide];
+  const adminQuickEdit = account?.is_admin && studio.editorReady
+    ? `<button class="hero-edit-btn" data-edit-hero="${video.id}" title="Titel, Schrift und Coverart für „Im Fokus“ bearbeiten">${icon("sparkles")}<span>Fokus bearbeiten</span></button>`
+    : "";
+  return `
+    ${heroContentHtml(video)}
+    ${adminQuickEdit}
     <div class="slider" ${highlights.length < 2 ? "hidden" : ""}>
       <button class="round" data-step="-1" aria-label="Vorheriges Highlight">${icon("left")}</button>
       <div class="dots">${highlights.map((v, i) => `<button data-slide="${i}" aria-label="${escapeText(v.title)}" aria-pressed="${i === slide}"></button>`).join("")}</div>
@@ -157,7 +375,7 @@ function card(video) {
       <span class="open-icon">${icon(video.youtube || video.photos ? "play" : "info")}</span>
     </span>
     <strong>${escapeText(video.title)}</strong>
-    <span class="byline">${series[video.project]}<i></i>${video.episode || year(video)}</span>
+    <span class="byline">${escapeText(categoryLabel(video.project))}<i></i>${escapeText(video.episode || year(video))}</span>
   </button>`;
 }
 
@@ -169,87 +387,123 @@ function grid(videos) {
 function shelf(title, link, videos) {
   if (!videos.length) return "";
   return `<section class="shelf">
-    <div class="section-title"><h2>${title}</h2><a href="#${link}">Alle anzeigen ${icon("right")}</a></div>
+    <div class="section-title"><h2>${escapeText(title)}</h2>${link ? `<a href="#${escapeText(link)}">Alle anzeigen ${icon("right")}</a>` : ""}</div>
     ${grid(videos)}
   </section>`;
 }
 
+function homeRowHtml(row) {
+  if (!row.visible) return "";
+  const limit = row.max_items || 5;
+  if (row.source_type === "latest") {
+    const items = catalog === examples && limit === 5 ? demoLatest : catalog.slice(0, limit);
+    return shelf(row.title, "alle", items);
+  }
+  if (row.source_type === "group") {
+    const target = row.source_value || "vlogs";
+    let items;
+    if (catalog === examples && limit === 5 && target === "vlogs") {
+      items = ["schweden", "leipzig", "chorlager", "party", "nach-eichstaett"].map(byId).filter(Boolean);
+    } else if (catalog === examples && limit === 5 && target === "gaming") {
+      items = ["kupfer", "auftakt", "eskalation", "cc2-5", "cc2-2"].map(byId).filter(Boolean);
+    } else {
+      items = catalog.filter(v => categoryGroup(v.project) === target).slice(0, limit);
+    }
+    return shelf(row.title, target, items);
+  }
+  if (row.source_type === "category") {
+    const slug = row.source_value;
+    const items = catalog.filter(v => v.project === slug).slice(0, limit);
+    return shelf(row.title, slug, items);
+  }
+  if (row.source_type === "collections") {
+    return window.vibesCollections?.shelfHtml?.(row.title, {
+      category: row.source_value || "",
+      maxItems: limit,
+      showLink: true,
+    }) || "";
+  }
+  if (row.source_type === "news") {
+    return newsShelf(row.title, limit);
+  }
+  if (row.source_type === "tag") {
+    const items = catalog.filter(v => v.tags?.includes(row.source_value)).slice(0, limit);
+    return shelf(row.title, "alle", items);
+  }
+  return "";
+}
+
 function home() {
-  const vlogs = catalog === examples ? ["schweden", "leipzig", "chorlager", "party", "nach-eichstaett"].map(byId) : catalog.filter(v => !gaming(v)).slice(0, 5);
-  const games = catalog === examples ? ["kupfer", "auftakt", "eskalation", "cc2-5", "cc2-2"].map(byId) : catalog.filter(gaming).slice(0, 5);
-  return `<section id="hero" aria-label="Highlights" aria-live="polite">${hero()}</section>
-    ${shelf("Neu hinzugefügt", "alle", latest)}
-    ${shelf("Vlogs", "vlogs", vlogs)}
-    ${shelf("Gaming", "gaming", games)}`;
+  const featured = highlights.length
+    ? `<section id="hero" aria-label="Highlights" aria-live="polite">${hero()}</section>`
+    : `<section class="no-videos"><h1>Noch keine Videos</h1><p>Für dich ist gerade kein Video verfügbar.</p>
+        <a href="#timeline">Zur Timeline ${icon("right")}</a></section>`;
+  const rowsHtml = homeRows.map(homeRowHtml).join("");
+  return featured + rowsHtml;
 }
-
-function timeline() {
-  return `<ol class="timeline">${milestones.map(item => {
-    const date = new Date(item.date).toLocaleDateString("de-DE", {dateStyle: "long", timeZone: "UTC"});
-    const content = item.id
-      ? `<button data-open="${item.id}">${coverImage(item)}${escapeText(item.title)} ${icon("right")}</button>`
-      : `<span>${escapeText(item.title)}</span>`;
-    return `<li><time datetime="${item.date}">${date}</time>${content}</li>`;
-  }).join("")}</ol>`;
-}
-
-// Übersicht für Admins. Die Bearbeitung selbst steht in auth.js.
-let manageQuery = "";
-function manageRows() {
-  const videos = findVideos(manageQuery);
-  if (!videos.length) return "<p>Keine Treffer. Probier einen anderen Begriff.</p>";
-  return `<ul class="manage">${videos.map(video => `<li>
-    <span class="cover">${coverImage(video, 'loading="lazy"')}</span>
-    <div><strong>${escapeText(video.title)}</strong>
-      <span class="byline">${series[video.project]}<i></i>${new Date(video.date).toLocaleDateString("de-DE", {timeZone: "UTC"})}${video.ownCover ? "<i></i>Eigenes Bild" : ""}</span></div>
-    <button class="action secondary" data-edit="${video.id}" aria-label="Bearbeiten: ${escapeText(video.title)}">${icon("edit")}<span>Bearbeiten</span></button>
-  </li>`).join("")}</ul>`;
-}
-
-function manage() {
-  if (catalog === examples) return "<p>Noch keine eigenen Videos. Füge das erste über dein Profil hinzu.</p>";
-  return `<label class="field">${icon("search")}<input type="search" id="manage-search" value="${escapeText(manageQuery)}"
-      aria-label="Videos filtern" placeholder="Titel oder Kategorie …"></label>
-    <p id="manage-count" role="status">${videoCount(findVideos(manageQuery).length)}</p>
-    <div id="manage-results">${manageRows()}</div>`;
-}
-
-const videoCount = count => count === 1 ? "1 Video" : count + " Videos";
-app.addEventListener("input", event => {
-  if (event.target.id !== "manage-search") return;
-  manageQuery = event.target.value;
-  $("#manage-count").textContent = videoCount(findVideos(manageQuery).length);
-  $("#manage-results").innerHTML = manageRows();
-});
 
 function library(id) {
   if (id === "verwalten") return manage();
   if (id === "timeline") return timeline();
+  if (id === "roadmap") return roadmap();
+  if (id === "news") return newsPage();
+  if (id === "sammlungen") {
+    return window.vibesCollections?.pageHtml?.()
+      || '<p class="hint"><code>collections.js</code> wurde nicht geladen. Starte den lokalen Server (<code>node server.mjs</code>) neu und lade die Seite neu.</p>';
+  }
   if (id === "liste") {
-    return saved.size ? grid([...saved].reverse().map(byId)) :
+    return saved.size ? grid([...saved].reverse().map(byId).filter(Boolean)) :
       `<div class="empty">${icon("bookmark")}<h2>Deine Liste ist noch leer</h2>
       <p>Öffne ein Video und tippe auf „+ Meine Liste“, um es hier zu speichern.</p>
       <a class="action primary" href="#alle">Videos entdecken</a></div>`;
   }
-  const filters = id === "alle" ? [] : group(id) === "gaming"
-    ? ["gaming", "classcraft-3", "classcraft-2", "manhunt", "the-finals"]
-    : ["vlogs", "huettenparty"];
+  const activeGroup = group(id);
+  let filters = [];
+  if (id !== "alle" && (activeGroup === "gaming" || activeGroup === "vlogs")) {
+    const subs = categories.filter(c => c.parent_group === activeGroup && c.slug !== activeGroup).map(c => c.slug);
+    if (subs.length) filters = [activeGroup, ...subs];
+  }
   const videos = catalog.filter(v => {
     if (id === "alle") return true;
     if (id === "gaming") return gaming(v);
-    if (id === "vlogs") return !gaming(v);
+    if (id === "vlogs") return isVlog(v);
     return v.project === id;
   });
   const links = filters.map((key, index) =>
-    `<a href="#${key}" ${key === id ? 'aria-current="page"' : ""}>${index ? labels[key] : "Alle"}</a>`
+    `<a href="#${escapeText(key)}" ${key === id ? 'aria-current="page"' : ""}>${escapeText(index ? categoryLabel(key) : "Alle")}</a>`
   ).join("");
-  return (links ? `<div class="filters">${links}</div>` : "") + grid(videos);
+  const collectionsBlock = id !== "alle" ? (window.vibesCollections?.categoryShelfHtml?.(id) || "") : "";
+  return (links ? `<div class="filters">${links}</div>` : "") + collectionsBlock + grid(videos);
 }
 
 function group(id) {
-  if (id === "huettenparty") return "vlogs";
-  if (Object.hasOwn(series, id) && id !== "vlogs") return "gaming";
-  return id === "alle" ? "startseite" : id;
+  if (["startseite", "alle", "timeline", "roadmap", "news", "liste", "verwalten", "sammlungen"].includes(id)) {
+    return id === "alle" ? "startseite" : id;
+  }
+  if (id === "vlogs" || id === "gaming") return id;
+  const cat = categoryBySlug(id);
+  if (cat) return cat.parent_group === "custom" ? cat.slug : cat.parent_group;
+  return id;
+}
+
+function renderNav() {
+  const nav = $("header nav");
+  if (!nav) return;
+  const hasVlogs = categories.some(c => c.parent_group === "vlogs" || c.slug === "vlogs");
+  const hasGaming = categories.some(c => c.parent_group === "gaming" || c.slug === "gaming");
+  const extraNav = categories.filter(c => c.in_nav && !["vlogs", "gaming"].includes(c.slug));
+  const hasCollections = (window.vibesCollections?.getAll?.().length || 0) > 0 || Boolean(account?.is_admin);
+  const items = [
+    `<a href="#startseite">Startseite</a>`,
+    hasVlogs ? `<a href="#vlogs">${escapeText(labels.vlogs || "Vlogs")}</a>` : "",
+    hasGaming ? `<a href="#gaming">${escapeText(labels.gaming || "Gaming")}</a>` : "",
+    ...extraNav.map(c => `<a href="#${escapeText(c.slug)}">${escapeText(c.name)}</a>`),
+    hasCollections ? `<a href="#sammlungen">Sammlungen</a>` : "",
+    `<a href="#timeline">Timeline</a>`,
+    `<a href="#roadmap">Roadmap</a>`,
+    `<a href="#liste" aria-label="Meine Liste"><span>Meine Liste</span><span data-icon="bookmark">${icon("bookmark")}</span></a>`,
+  ].filter(Boolean);
+  nav.innerHTML = items.join("");
 }
 
 function route() {
@@ -260,40 +514,55 @@ function route() {
 
 function render() {
   if (!account) return;
+  renderNav();
   const id = route();
-  document.title = labels[id] + " · VibesByAndrew";
+  document.title = (labels[id] || "Startseite") + " · VibesByAndrew";
   document.querySelectorAll("nav a").forEach(link => {
     if (link.hash === "#" + group(id)) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
+  const studioBtn = $("#studio-btn");
+  if (studioBtn) {
+    studioBtn.hidden = !account.is_admin;
+    studioBtn.classList.toggle("active", id === "verwalten");
+  }
+  updateNewsIndicator(id);
   app.innerHTML = id === "startseite" ? home() :
-    `<section class="library"><h1>${labels[id]}</h1>${library(id)}</section>`;
+    `<section class="library"><h1>${escapeText(labels[id] || id)}</h1>${library(id)}</section>`;
 }
 
 const closeButton = `<button class="round close" aria-label="Schließen" data-close>${icon("close")}</button>`;
-function showPanel(heading, content) {
-  panel.innerHTML = `${closeButton}<h2 id="heading">${heading}</h2>${content}`;
+function showPanel(heading, content, { wide = false } = {}) {
+  panel.classList.toggle("wide-panel", Boolean(wide));
+  panel.innerHTML = `${closeButton}<h2 id="heading">${escapeText(heading)}</h2>${content}`;
   panel.showModal();
+  panel.scrollTop = 0;
 }
 
-function findVideos(query) {
+function findVideos(query, source = catalog) {
   const normalize = term => term.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
-  const terms = normalize(query).trim().split(/\s+/);
-  return catalog.filter(video => {
-    const text = normalize([video.title, series[video.project], video.episode, year(video), video.description].join(" "));
+  const terms = normalize(query).trim().split(/\s+/).filter(Boolean);
+  if (!terms.length) return source;
+  return source.filter(video => {
+    const text = normalize([video.title, categoryLabel(video.project), video.episode, year(video), video.description,
+      video.event, ...tagNames(video.tags)].join(" "));
     return terms.every(term => text.includes(term));
   });
 }
 
 function search() {
   showPanel("Suche", `<label class="field">${icon("search")}<input type="search" autofocus
-      aria-label="Videos suchen" placeholder="Titel, Serie oder Folge suchen …"></label>
-    <p id="count" aria-live="polite"></p><div id="results"></div>`);
+      aria-label="Videos suchen" placeholder="Titel, Serie, Sammlung oder Folge suchen …"></label>
+    <p id="count" aria-live="polite"></p><div id="collection-results"></div><div id="results"></div>`);
   const input = $("#panel input");
   function update() {
     const results = findVideos(input.value);
-    $("#count").textContent = results.length ? results.length + " Treffer" : "Keine Treffer. Probier einen anderen Begriff.";
-    $("#results").innerHTML = grid(results);
+    const colHtml = window.vibesCollections?.searchMatchesHtml?.(input.value) || "";
+    $("#collection-results").innerHTML = colHtml;
+    $("#count").textContent = results.length
+      ? results.length + (results.length === 1 ? " Video" : " Videos")
+      : colHtml ? "Passende Sammlungen gefunden" : "Keine Treffer. Probier einen anderen Begriff.";
+    $("#results").innerHTML = results.length ? grid(results) : (colHtml ? "" : "<p>Noch keine Videos.</p>");
   }
   input.addEventListener("input", update);
   update();
@@ -319,6 +588,40 @@ function stopPlayer() {
   activePlayer?.destroy();
   activePlayer = null;
 }
+
+window.vibesPlayerControl = {
+  togglePlay() {
+    if (!activePlayer?.getPlayerState) return false;
+    try {
+      const state = activePlayer.getPlayerState();
+      if (state === 1) activePlayer.pauseVideo();
+      else activePlayer.playVideo();
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  seekBy(seconds) {
+    if (!activePlayer?.getCurrentTime) return false;
+    try {
+      const now = Number(activePlayer.getCurrentTime()) || 0;
+      activePlayer.seekTo(Math.max(0, now + seconds), true);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  requestFullscreen() {
+    const frame = detail.querySelector(".preview iframe");
+    if (!frame) return false;
+    try {
+      (frame.requestFullscreen || frame.webkitRequestFullscreen)?.call(frame);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+};
 
 function setupPlayer(video) {
   const container = detail.querySelector(".preview");
@@ -368,29 +671,36 @@ function setupPlayer(video) {
 }
 
 function showDetail(video) {
+  if (!video) return;
+  stopCardPreview();
   stopPlayer();
   const photos = video.photos || [video.cover];
   const gallery = photos.length > 1;
   detail.innerHTML = `${closeButton}
     <div class="preview">
-      ${video.youtube ? "" : `<img src="${photo(photos[0])}" alt="">`}
+      ${video.youtube ? "" : `<img src="${escapeText(photo(photos[0]))}" alt="">`}
       ${gallery ? `<button class="round prev" data-photo="-1" aria-label="Vorheriges Bild">${icon("left")}</button>
         <button class="round next" data-photo="1" aria-label="Nächstes Bild">${icon("right")}</button>
         <span class="duration" aria-live="polite"></span>` : ""}
     </div>
     <div class="detail-body">
       ${video.youtube ? '<div data-player-status role="status"></div>' : ""}
-      <div class="byline">${series[video.project]}<i></i>${year(video)}<i></i>${video.duration}${video.episode ? "<i></i>" + video.episode : ""}</div>
+      <div class="byline">${escapeText(categoryLabel(video.project))}<i></i>${year(video)}<i></i>${escapeText(video.duration)}${video.episode ? "<i></i>" + escapeText(video.episode) : ""}</div>
       <h2 id="title">${escapeText(video.title)}</h2>
       ${video.description ? `<p>${escapeText(video.description || "")}</p>` : ""}
       ${listButton(video.id)}
       ${video.youtube ? `<small class="player-options">
+          <button type="button" data-fullscreen-player>Vollbild</button>
           <button type="button" data-switch-player>Standard-Player versuchen</button>
           <a href="https://youtu.be/${video.youtube}" target="_blank" rel="noopener">Auf YouTube öffnen ↗</a>
         </small>`
         : "<small>Designvorschau mit Beispielbildern. Das Video ist noch nicht verknüpft.</small>"}
     </div>`;
-  if (video.youtube) setupPlayer(video);
+  if (video.youtube) {
+    setupPlayer(video);
+    const fsBtn = detail.querySelector("[data-fullscreen-player]");
+    if (fsBtn) fsBtn.onclick = () => window.vibesPlayerControl.requestFullscreen();
+  }
   if (gallery) {
     let current = 0;
     function move(step) {
@@ -419,14 +729,34 @@ detail.addEventListener("close", () => {
   }
 });
 $("#search").onclick = search;
-$("#news").onclick = () => {
-  $("#news").classList.add("read");
-  showPanel("Neuigkeiten", `<p>Neu hinzugefügt</p>${grid(latest)}`);
-};
+$("#news").onclick = () => { location.hash = "news"; };
+const studioBtn = $("#studio-btn");
+if (studioBtn) {
+  studioBtn.onclick = () => {
+    if (!account?.is_admin) return;
+    if (location.hash === "#verwalten") window.scrollTo({ top: 0, behavior: "smooth" });
+    else location.hash = "verwalten";
+  };
+}
 
 function selectSlide(index) {
+  if (!highlights.length) return;
   slide = (index + highlights.length) % highlights.length;
-  $("#hero").innerHTML = hero();
+  const area = $("#hero");
+  const old = [...area.querySelectorAll(".backdrop")].pop();
+  const { transform } = old ? getComputedStyle(old) : { transform: "none" };
+  area.innerHTML = hero();
+  if (!old || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // Das alte Bild bleibt stehen, bis das neue geladen und eingeblendet ist.
+  const fresh = area.querySelector(".backdrop");
+  if (!fresh) return;
+  old.style.cssText = `animation: none; transform: ${transform}; object-position: ${old.style.objectPosition || ""}`;
+  fresh.style.opacity = 0;
+  area.prepend(old);
+  fresh.decode().catch(() => {}).then(() => {
+    fresh.style.opacity = "";
+    return fresh.animate({ opacity: [0, 1] }, { duration: 800, easing: "ease" }).finished;
+  }).catch(() => {}).then(() => old.remove());
 }
 
 let swipe;
@@ -454,7 +784,8 @@ document.addEventListener("click", event => {
   const data = control.dataset;
   if (data.open) showDetail(byId(data.open));
   if (data.save) toggleSaved(data.save);
-  if ("close" in data) control.closest("dialog").close();
+  if ("close" in data) control.closest("dialog")?.close();
+  if (data.editHero) window.vibesStudioHost?.openHeroEditor?.(data.editHero);
   if (control.matches("a")) {
     panel.close();
     if (control.hash === location.hash) window.scrollTo(0, 0);
@@ -463,7 +794,7 @@ document.addEventListener("click", event => {
     selectSlide(data.step ? slide + Number(data.step) : Number(data.slide));
     if (event.detail === 0) {
       const selector = data.step ? `[data-step="${data.step}"]` : `[data-slide="${slide}"]`;
-      $(selector).focus({preventScroll: true});
+      $(selector)?.focus({preventScroll: true});
     }
   }
 });
@@ -483,8 +814,10 @@ for (const modal of [detail, panel]) {
 }
 
 window.addEventListener("hashchange", () => {
+  stopCardPreview();
   detail.close();
   panel.close();
+  $("#collection-modal")?.close?.();
   render();
   window.scrollTo(0, 0);
 });
@@ -495,3 +828,154 @@ window.addEventListener("scroll", updateHeader, { passive: true });
 window.addEventListener("hashchange", updateHeader);
 $("#top").onclick = () => window.scrollTo({top: 0, behavior: "smooth"});
 updateHeader();
+
+/* YouTube-/Netflix-artige Hover-Vorschau auf Video- und Sammlungs-Karten (Desktop mit Maus) */
+let hoverPreview = null;
+let hoverDelay = null;
+let hoverTarget = null;
+
+function stopCardPreview() {
+  clearTimeout(hoverDelay);
+  hoverDelay = null;
+  hoverTarget = null;
+  if (!hoverPreview) return;
+  hoverPreview.cancelled = true;
+  clearTimeout(hoverPreview.endTimer);
+  try { hoverPreview.player?.destroy?.(); } catch { /* Ignorieren */ }
+  hoverPreview.layer?.remove();
+  hoverPreview.card?.classList.remove("preview-active");
+  hoverPreview = null;
+}
+window.vibesStartCardPreview = startCardPreview;
+window.vibesStopCardPreview = stopCardPreview;
+
+function cardPreviewSpec(cardEl) {
+  if (cardEl.dataset.open) {
+    const v = byId(cardEl.dataset.open);
+    if (v?.youtube) return { youtubeId: v.youtube, start: 0, duration: 30 };
+  }
+  if (cardEl.dataset.openCollection) {
+    const spec = window.vibesCollections?.getPreviewSpec?.(cardEl.dataset.openCollection);
+    if (spec?.kind === "youtube") return spec;
+  }
+  return null;
+}
+
+function startCardPreview(cardEl) {
+  stopCardPreview();
+  if (document.hidden || detail.open || panel.open || $("#collection-modal")?.open || !cardEl.isConnected) return;
+  const spec = cardPreviewSpec(cardEl);
+  const hostBox = cardEl.querySelector(".cover, .collection-art");
+  if (!spec || !hostBox) return;
+
+  const layer = document.createElement("span");
+  layer.className = "card-preview-layer";
+  const frame = document.createElement("iframe");
+  frame.title = "Videovorschau";
+  frame.tabIndex = -1;
+  frame.setAttribute("aria-hidden", "true");
+  frame.allow = "autoplay; encrypted-media; picture-in-picture";
+  frame.referrerPolicy = "strict-origin-when-cross-origin";
+  const params = new URLSearchParams({
+    autoplay: "1", mute: "1", controls: "0", rel: "0",
+    playsinline: "1", fs: "0", disablekb: "1", iv_load_policy: "3",
+    enablejsapi: "1", origin: location.origin,
+  });
+  if (spec.start > 0) params.set("start", String(spec.start));
+  if (spec.duration > 0) params.set("end", String(spec.start + spec.duration));
+  frame.src = `https://www.youtube-nocookie.com/embed/${spec.youtubeId}?${params}`;
+
+  const muteToggle = document.createElement("span");
+  muteToggle.className = "hover-mute";
+  muteToggle.setAttribute("role", "button");
+  muteToggle.setAttribute("data-hover-mute", "");
+  muteToggle.setAttribute("aria-label", "Vorschau-Ton einschalten");
+  muteToggle.title = "Ton einschalten";
+  muteToggle.innerHTML = icon("volumeOff");
+
+  const pill = document.createElement("span");
+  pill.className = "hover-pill";
+  pill.textContent = "Vorschau";
+
+  layer.append(frame, pill, muteToggle);
+  hostBox.append(layer);
+
+  const ctx = { card: cardEl, layer, player: null, muted: true, cancelled: false, endTimer: null };
+  hoverPreview = ctx;
+
+  loadPlayerApi().then(YT => {
+    if (ctx.cancelled || !frame.isConnected) return;
+    ctx.player = new YT.Player(frame, {
+      events: {
+        onReady({ target }) {
+          if (ctx.cancelled) return;
+          target.mute();
+          target.playVideo();
+        },
+        onStateChange({ data }) {
+          if (ctx.cancelled || !frame.isConnected) return;
+          if (data === 1) {
+            cardEl.classList.add("preview-active");
+            clearTimeout(ctx.endTimer);
+            if (spec.duration > 0) {
+              ctx.endTimer = setTimeout(() => {
+                if (!ctx.cancelled && hoverPreview === ctx) stopCardPreview();
+              }, spec.duration * 1000 + 600);
+            }
+          } else if (data === 0) {
+            if (hoverPreview === ctx) stopCardPreview();
+          }
+        },
+        onError() {
+          if (hoverPreview === ctx) stopCardPreview();
+        },
+      },
+    });
+  }).catch(() => {
+    if (!ctx.cancelled && frame.isConnected) cardEl.classList.add("preview-active");
+  });
+}
+
+document.addEventListener("pointerover", event => {
+  if (event.pointerType !== "mouse") return;
+  if (!matchMedia("(hover: hover) and (pointer: fine)").matches || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (detail.open || panel.open || $("#collection-modal")?.open) return;
+  const cardEl = event.target.closest(".card[data-open], .collection-card[data-open-collection]");
+  if (!cardEl || cardEl.closest("dialog")) return;
+  if (cardEl === hoverTarget || cardEl === hoverPreview?.card) return;
+  stopCardPreview();
+  hoverTarget = cardEl;
+  hoverDelay = setTimeout(() => {
+    if (hoverTarget === cardEl) startCardPreview(cardEl);
+  }, 650);
+});
+
+document.addEventListener("pointerout", event => {
+  const activeCard = hoverPreview?.card || hoverTarget;
+  if (!activeCard) return;
+  if (event.relatedTarget && activeCard.contains(event.relatedTarget)) return;
+  if (activeCard.contains(event.target)) stopCardPreview();
+});
+
+// Klick auf den Ton-Button innerhalb einer Karte schaltet nur den Vorschau-Ton um, ohne das Video zu öffnen.
+document.addEventListener("click", event => {
+  const muteBtn = event.target.closest("[data-hover-mute]");
+  if (!muteBtn || !hoverPreview) return;
+  event.preventDefault();
+  event.stopPropagation();
+  hoverPreview.muted = !hoverPreview.muted;
+  try {
+    if (hoverPreview.muted) hoverPreview.player?.mute?.();
+    else {
+      hoverPreview.player?.unMute?.();
+      hoverPreview.player?.setVolume?.(100);
+    }
+  } catch { /* Ignorieren */ }
+  muteBtn.innerHTML = icon(hoverPreview.muted ? "volumeOff" : "volumeOn");
+  muteBtn.setAttribute("aria-label", hoverPreview.muted ? "Vorschau-Ton einschalten" : "Vorschau-Ton ausschalten");
+  muteBtn.title = hoverPreview.muted ? "Ton einschalten" : "Ton ausschalten";
+  muteBtn.classList.toggle("unmuted", !hoverPreview.muted);
+}, true);
+
+window.addEventListener("scroll", stopCardPreview, { passive: true });
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopCardPreview(); });
