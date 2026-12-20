@@ -112,7 +112,8 @@
 #collection-modal { width: min(95%, 940px); background: #121317; max-height: 92dvh; scrollbar-color: #4a4c55 transparent }
 .collection-bar { position: sticky; top: 0; z-index: 3; height: 0 }
 .collection-hero { position: relative; isolation: isolate; display: grid; align-items: end; min-height: clamp(360px, 50vw, 480px); overflow: hidden }
-.collection-hero > :is(img, .collection-blank) { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 62% 30%; transition: opacity .65s ease }
+.collection-hero > img,
+.collection-hero > .collection-blank { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 62% 30%; transition: opacity .65s ease }
 .collection-preview-layer {
   position: absolute;
   z-index: -2;
@@ -145,7 +146,8 @@
 .collection-hero.preview-paused .collection-preview-layer.slideshow img { animation-play-state: paused }
 @keyframes collection-kenburns { from { transform: scale(1.03) } to { transform: scale(1.11) } }
 .collection-hero.preview-playing .collection-preview-layer { opacity: 1 }
-.collection-hero.preview-playing > :is(img, .collection-blank) { opacity: 0 }
+.collection-hero.preview-playing > img,
+.collection-hero.preview-playing > .collection-blank { opacity: 0 }
 .collection-preview-controls {
   position: absolute;
   right: clamp(16px, 3vw, 32px);

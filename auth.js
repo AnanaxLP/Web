@@ -303,9 +303,12 @@
         blocked ? "Dieses Konto hat keinen Zugriff. Bei Fragen melde dich bei Andrew."
           : "Andrew muss dein Konto (" + member.email + ") noch freischalten. Die Seite prüft das automatisch.",
         action("Status prüfen", checkAccess, true), logout());
-    } catch {
+    } catch (failure) {
+      console.error("checkAccess failed:", failure);
+      const hint = failure?.code || failure?.name || "";
       if (request === revision) showGate("Zugang nicht bestätigt",
-        "Prüfe die Internetverbindung. Bei der Ersteinrichtung müssen das SQL-Skript und der Google-Login eingerichtet sein.",
+        "Prüfe die Internetverbindung. Bei der Ersteinrichtung müssen das SQL-Skript und der Google-Login eingerichtet sein."
+          + (hint ? " (" + hint + ")" : ""),
         action("Erneut prüfen", checkAccess, true), logout());
     } finally {
       if (request === revision) checking = false;

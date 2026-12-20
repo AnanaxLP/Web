@@ -41,17 +41,24 @@ body.tv-mode .episode:focus {
   outline-offset: 2px;
   background: #ffffff14;
 }
-body.tv-mode .episode:focus :is(strong, .episode-number) { color: var(--yellow) }
+body.tv-mode .episode:focus strong,
+body.tv-mode .episode:focus .episode-number { color: var(--yellow) }
 body.tv-mode .episode:focus .open-icon { opacity: 1 }
 
-body.tv-mode :is(.collection-row, .moment-body, .bulletins a):focus {
+body.tv-mode .collection-row:focus,
+body.tv-mode .moment-body:focus,
+body.tv-mode .bulletins a:focus {
   outline: 3px solid var(--yellow);
   outline-offset: 3px;
   border-color: var(--yellow);
   box-shadow: 0 0 0 7px #ffce2524;
 }
 
-body.tv-mode :is(.action, .round, .filters a, .choices button, nav a):focus {
+body.tv-mode .action:focus,
+body.tv-mode .round:focus,
+body.tv-mode .filters a:focus,
+body.tv-mode .choices button:focus,
+body.tv-mode nav a:focus {
   outline: 3px solid var(--yellow);
   outline-offset: 4px;
   box-shadow: 0 0 0 7px #ffce2522;
