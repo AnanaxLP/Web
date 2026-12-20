@@ -85,6 +85,7 @@
     for (const row of rows) {
       if (row.thumbnail_path) paths.push(row.thumbnail_path);
       if (row.hero_cover_path) paths.push(row.hero_cover_path);
+      if (row.image_path) paths.push(row.image_path);
     }
     if (!paths.length) return true;
     const urls = await signUrls(paths);
@@ -92,6 +93,7 @@
     for (const row of rows) {
       if (row.thumbnail_path) row.thumbnail_url = urls.get(row.thumbnail_path) || row.thumbnail_url;
       if (row.hero_cover_path) row.hero_cover_url = urls.get(row.hero_cover_path) || row.hero_cover_url;
+      if (row.image_path) row.image_url = urls.get(row.image_path) || row.image_url;
     }
     return true;
   }
@@ -193,8 +195,9 @@
     if (request !== revision || version !== changeVersion) return;
     const same = account?.id === member.id && account.is_admin === member.is_admin && account.email === member.email;
     const previous = new Map(videoRows.map(row => [row.id, row]));
-    const stripUrls = (key, value) => (key === "thumbnail_url" || key === "hero_cover_url") ? undefined : value;
-    const baseChanged = !same || JSON.stringify(next) !== JSON.stringify(studio) ||
+    const previousPosts = new Map(studio.posts.map(post => [post.id, post]));
+    const stripUrls = (key, value) => (key === "thumbnail_url" || key === "hero_cover_url" || key === "image_url") ? undefined : value;
+    const baseChanged = !same || JSON.stringify(next, stripUrls) !== JSON.stringify(studio, stripUrls) ||
       JSON.stringify(rows) !== JSON.stringify(videoRows, stripUrls);
     const renew = Date.now() >= renewImages;
     const colCommit = colState && window.vibesCollections?.commitState
@@ -210,11 +213,16 @@
       if (same && old?.thumbnail_path === row.thumbnail_path && old?.thumbnail_url) row.thumbnail_url = old.thumbnail_url;
       if (same && old?.hero_cover_path === row.hero_cover_path && old?.hero_cover_url) row.hero_cover_url = old.hero_cover_url;
     }
-    if (renew || !same) await signAllImages(rows);
+    for (const post of next.posts) {
+      const old = previousPosts.get(post.id);
+      if (same && old?.image_path === post.image_path && old?.image_url) post.image_url = old.image_url;
+    }
+    if (renew || !same) await signAllImages([...rows, ...next.posts]);
     else {
-      const needsSign = rows.filter(row =>
-        (row.thumbnail_path && !row.thumbnail_url) || (row.hero_cover_path && !row.hero_cover_url)
-      );
+      const needsSign = [
+        ...rows.filter(row => (row.thumbnail_path && !row.thumbnail_url) || (row.hero_cover_path && !row.hero_cover_url)),
+        ...next.posts.filter(post => post.image_path && !post.image_url),
+      ];
       if (needsSign.length) await signImages(needsSign);
     }
     if (request !== revision || version !== changeVersion) return;

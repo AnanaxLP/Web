@@ -36,8 +36,14 @@ create table if not exists public.posts (
   ends_on date check (ends_on >= starts_on),
   symbol text not null default 'star' check (symbol in ('star','camera','plane','music','game','home')),
   tag_ids uuid[] not null default '{}',
+  image_path text,
   created_at timestamptz not null default now()
 );
+
+alter table public.posts add column if not exists image_path text;
+alter table public.posts drop constraint if exists posts_image_path_check;
+alter table public.posts add constraint posts_image_path_check
+  check (image_path is null or image_path ~ ('^posts/' || id::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpg)$'));
 
 alter table public.videos
   add column if not exists tag_ids uuid[] not null default '{}',
@@ -114,9 +120,16 @@ drop policy if exists post_access on public.posts;
 create policy post_access on public.posts for select to authenticated
   using (vibes_private.can_view(tag_ids));
 
+drop policy if exists vibes_post_art_add on storage.objects;
+create policy vibes_post_art_add on storage.objects for insert to authenticated
+  with check (bucket_id = 'video-thumbnails' and (select vibes_private.is_admin()) and exists (
+    select 1 from public.posts p
+    where objects.name ~ ('^posts/' || p.id::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpg)$')
+  ));
+
 -- Ergänzt die bestehende Leseregel. Auch ein erneutes edit-videos.sql hebt
 -- diese Einschränkung nicht auf. Admins können verwaiste Bilder aufräumen.
--- Fokus- und Sammlungsbilder gibt es erst nach editor.sql und collections.sql. Der tatsächliche
+-- Fokus-, Sammlungs- und Roadmap-Bilder gibt es je nach Migrationsstand. Der tatsächliche
 -- Stand der Tabellen entscheidet, damit ein erneutes studio.sql diese Bilder nicht aussperrt.
 do $$
 declare
@@ -127,6 +140,10 @@ begin
     clause := clause || ' or v.hero_cover_path = objects.name';
   end if;
   clause := 'exists (select from public.videos v where ' || clause || ')';
+  if exists (select from information_schema.columns where table_schema = 'public'
+             and table_name = 'posts' and column_name = 'image_path') then
+    clause := clause || ' or exists (select from public.posts p where p.image_path = objects.name)';
+  end if;
   if to_regclass('public.collections') is not null then
     clause := clause || ' or exists (select from public.collections c where c.cover_path = objects.name or c.backdrop_path = objects.name)';
   end if;

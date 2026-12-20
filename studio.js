@@ -89,6 +89,11 @@ function timeline() {
     ${missing.length ? `<section class="undated"><h2>Noch ohne Ereignisdatum</h2>${grid(missing)}</section>` : ""}`;
 }
 
+const paperclipSvg = `<svg class="paperclip-svg" viewBox="0 0 36 66" fill="none" aria-hidden="true">
+  <path d="M12 22V12a8 8 0 0 1 16 0v32a11 11 0 0 1-22 0V17a5 5 0 0 1 10 0v26a2.5 2.5 0 0 0 5 0V14"
+    stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`;
+
 function roadmap() {
   const posts = postsOf("roadmap");
   if (!posts.length) return '<p class="hint">Noch keine Releases angekündigt.</p>';
@@ -97,10 +102,17 @@ function roadmap() {
     const y = post.starts_on.slice(0, 4);
     const heading = y !== previous ? `<li class="road-year"><h2>${y}</h2></li>` : "";
     previous = y;
-    return `${heading}<li class="stop" data-symbol="${post.symbol}">
+    const previewUrl = post.image_url ? photo(post.image_url) : "";
+    const noteHtml = previewUrl ? `<button type="button" class="road-note" data-road-preview="${post.id}"
+      aria-label="Vorschaubild vergrößern: ${escapeText(post.title)}" title="Vorschaubild ansehen">
+      <span class="paperclip" aria-hidden="true">${paperclipSvg}</span>
+      <span class="road-note-frame"><img src="${escapeText(previewUrl)}" loading="lazy" alt=""></span>
+      <span class="road-note-caption">Vorschau</span>
+    </button>` : "";
+    return `${heading}<li class="stop ${previewUrl ? "has-note" : ""}" data-symbol="${post.symbol}">
       <span class="medal">${icon(post.symbol)}</span>
-      <article><time datetime="${post.starts_on}">${period(post)}</time><h2>${escapeText(post.title)}</h2>
-      <p>${escapeText(post.body)}</p></article></li>`;
+      <article class="${previewUrl ? "has-preview" : ""}"><time datetime="${post.starts_on}">${period(post)}</time><h2>${escapeText(post.title)}</h2>
+      <p>${escapeText(post.body)}</p>${noteHtml}</article></li>`;
   }).join("")}</ol>`;
 }
 
@@ -365,9 +377,13 @@ function manage() {
   const title = isTimeline ? "Ereignisse" : tabs[manageTab];
   const add = { videos:"Video hinzufügen", timeline:"Video planen", roadmap:"Release planen", news:"News schreiben" };
   const top = header + `<div class="section-title"><h2>${title}</h2>${createButton(manageTab,add[manageTab])}</div>`;
-  if (!isVideos) return top + `<ul class="manage compact">${posts.map(post => `<li><div>
-    <strong>${escapeText(post.title)}</strong><span class="byline">${period(post)}</span>${tagBadges(post.tag_ids)}
-    </div>${editButton("post",post)}</li>`).join("") || "Noch keine Einträge."}</ul>`;
+  if (!isVideos) return top + `<ul class="manage ${manageTab === "roadmap" ? "roadmap-manage" : "compact"}">${posts.map(post => {
+    const previewUrl = manageTab === "roadmap" && post.image_url ? photo(post.image_url) : "";
+    return `<li class="${previewUrl ? "has-thumb" : ""}">
+      ${previewUrl ? `<span class="cover"><img src="${escapeText(previewUrl)}" loading="lazy" alt=""></span>` : ""}
+      <div><strong>${escapeText(post.title)}</strong><span class="byline">${period(post)}${post.image_path ? " · Vorschaubild" : ""}</span>${tagBadges(post.tag_ids)}</div>
+      ${editButton("post", post)}</li>`;
+  }).join("") || "Noch keine Einträge."}</ul>`;
   const catOptions = { all: "Alle" };
   if (manageTab === "videos") {
     for (const c of getCategories()) {
@@ -401,7 +417,18 @@ app.addEventListener("input", event => {
 app.addEventListener("click", event => {
   const control = event.target.closest("button, a");
   if (!control) return;
-  const { time, tab, filter, catfilter, focusSlide, jump } = control.dataset;
+  const { time, tab, filter, catfilter, focusSlide, jump, roadPreview } = control.dataset;
+  if (roadPreview) {
+    const post = studio.posts.find(p => p.id === roadPreview);
+    const src = post?.image_url ? photo(post.image_url) : "";
+    if (!post || !src) return;
+    showPanel(post.title, `<div class="road-lightbox">
+      <div class="road-lightbox-img"><img src="${escapeText(src)}" alt="${escapeText(post.title)}"></div>
+      <div class="byline">${escapeText(period(post))}</div>
+      ${post.body ? `<p>${escapeText(post.body)}</p>` : ""}
+    </div>`, { wide: true });
+    return;
+  }
   if (jump) window.addEventListener("hashchange", () => document.getElementById("news-" + jump)?.scrollIntoView(), { once:true });
   if (time) timelineMode = time;
   else if (focusSlide !== undefined) {
@@ -468,7 +495,17 @@ function postFields(kind, row) {
       `<div class="date-fields"><label>Release ab<input type="month" name="start" placeholder="JJJJ-MM" value="${row.starts_on?.slice(0,7) || ""}" required></label>
         <label>Bis (optional)<input type="month" name="end" placeholder="JJJJ-MM" value="${row.ends_on?.slice(0,7) || ""}"></label></div>
         <label>Symbol<select name="symbol">${Object.entries(symbols).map(([id, name]) =>
-          `<option value="${id}" ${id === row.symbol ? "selected" : ""}>${name}</option>`).join("")}</select></label>`}
+          `<option value="${id}" ${id === row.symbol ? "selected" : ""}>${name}</option>`).join("")}</select></label>
+        <fieldset class="roadmap-art"><legend>Vorschaubild / vorläufiges Thumbnail (optional)</legend>
+          <div class="cover roadmap-art-preview" hidden><img alt="Vorschaubild"></div>
+          <p class="image-state" data-post-image-state role="status"></p>
+          <div class="actions image-actions">
+            <button type="button" class="action secondary" data-post-pick>${icon("image")}Bild wählen</button>
+            <button type="button" class="action secondary" data-post-clear hidden>Bild entfernen</button>
+            <input type="file" name="postFile" accept="image/jpeg,image/png,image/webp" aria-label="Vorschaubild wählen" hidden>
+          </div>
+          <small>Hängt schräg mit Büroklammer als kleine Mini-Vorschau direkt an der Roadmap-Karte.</small>
+        </fieldset>`}
     <label>${kind === "news" ? "Beitrag" : "Beschreibung"}<textarea name="body" rows="6" maxlength="4000" ${kind === "news" ? "required" : ""}>
 ${escapeText(row.body || "")}</textarea></label>${tagsField(row)}`;
 }
@@ -722,6 +759,67 @@ function openEditor(type, row, { client, videoFields, youtubeId, applyChange, re
       controls.releaseDate.value = disabled ? "" : controls.releaseDate.value || today();
     };
   }
+  let pickedPostArt = null;
+  let pickedPostArtUrl = "";
+  let clearPostArt = false;
+  if (type === "roadmap") {
+    const fileInput = controls.postFile;
+    const previewWrap = form.querySelector(".roadmap-art-preview");
+    const previewImg = previewWrap.querySelector("img");
+    const artState = form.querySelector("[data-post-image-state]");
+    const pickBtn = form.querySelector("[data-post-pick]");
+    const clearBtn = form.querySelector("[data-post-clear]");
+    function drawPostArt() {
+      const src = pickedPostArtUrl || (!clearPostArt && row.image_url ? photo(row.image_url) : "");
+      previewWrap.hidden = !src;
+      if (src) previewImg.src = src;
+      const hasImage = Boolean(pickedPostArt || (!clearPostArt && row.image_path));
+      clearBtn.hidden = !hasImage;
+      artState.textContent = pickedPostArt
+        ? "Neues Vorschaubild. Es wird erst beim Speichern übernommen."
+        : !clearPostArt && row.image_path
+          ? (row.image_url ? "Eigenes Vorschaubild" : "Das Vorschaubild ist gerade nicht abrufbar.")
+          : clearPostArt && row.image_path
+            ? "Das Vorschaubild wird beim Speichern entfernt."
+            : "Noch kein Vorschaubild ausgewählt.";
+    }
+    pickBtn.onclick = () => fileInput.click();
+    clearBtn.onclick = () => {
+      URL.revokeObjectURL(pickedPostArtUrl);
+      pickedPostArt = null;
+      pickedPostArtUrl = "";
+      clearPostArt = true;
+      error.textContent = "";
+      drawPostArt();
+      pickBtn.focus();
+    };
+    fileInput.onchange = async () => {
+      const source = fileInput.files[0];
+      if (!source) return;
+      error.textContent = "";
+      const buttons = form.querySelectorAll("button");
+      form.ariaBusy = "true";
+      buttons.forEach(b => b.disabled = true);
+      try {
+        const blob = await window.vibesStudioHost.prepareImage(source);
+        if (form.isConnected && panel.open) {
+          URL.revokeObjectURL(pickedPostArtUrl);
+          pickedPostArt = blob;
+          pickedPostArtUrl = URL.createObjectURL(blob);
+          clearPostArt = false;
+          drawPostArt();
+        }
+      } catch (failure) {
+        error.textContent = failure.message;
+      } finally {
+        fileInput.value = "";
+        form.ariaBusy = "false";
+        buttons.forEach(b => b.disabled = false);
+      }
+    };
+    panel.addEventListener("close", () => URL.revokeObjectURL(pickedPostArtUrl), { once: true });
+    drawPostArt();
+  }
   function values() {
     const data = new FormData(form);
     if (type === "timeline") {
@@ -754,9 +852,13 @@ function openEditor(type, row, { client, videoFields, youtubeId, applyChange, re
       " Die Zugriffsrechte der Mitglieder werden neu berechnet. Ohne Gruppe sehen sie Inhalte ohne Tags." : ""))) return;
     const buttons = form.querySelectorAll("button");
     error.textContent = "";
+    let uploadedPostPath = null;
     try {
       const payload = remove ? null : values();
       if (payload && !(payload.title || payload.name)) throw new Error("Bitte gib einen Namen oder Titel ein.");
+      if (type === "roadmap" && !remove && clearPostArt && row.image_path) {
+        payload.image_path = null;
+      }
       form.ariaBusy = "true";
       buttons.forEach(b => b.disabled = true);
       const query = client.from(table);
@@ -771,18 +873,56 @@ function openEditor(type, row, { client, videoFields, youtubeId, applyChange, re
           mutation = mutation.eq(key, "{" + row[key].join(",") + "}");
         }
       }
-      const result = await mutation.select().single();
+      let result = await mutation.select().single();
       if (result.error) {
         const code = result.error.code;
         throw new Error(code === "23505" ? "Dieser Name oder YouTube-Link ist schon vergeben." :
           code === "PGRST116" ? "Der Eintrag hat sich geändert. Bitte lade neu." :
+          ["PGRST204", "42703"].includes(code) ? "Bitte zuerst das aktualisierte supabase/studio.sql im Supabase SQL Editor ausführen." :
           "Speichern fehlgeschlagen. Prüfe deine Eingaben und die Verbindung.");
+      }
+      let savedRow = result.data;
+      if (type === "roadmap") {
+        if (remove) {
+          if (savedRow.image_path) window.vibesStudioHost?.removeImage?.(savedRow.image_path);
+        } else if (pickedPostArt) {
+          const ext = pickedPostArt.type === "image/webp" ? "webp" : "jpg";
+          const path = `posts/${savedRow.id}/${crypto.randomUUID()}.${ext}`;
+          const upload = await window.vibesStudioHost.images().upload(path, pickedPostArt, {
+            contentType: pickedPostArt.type, cacheControl: "3600",
+          });
+          if (upload.error) {
+            const st = Number(upload.error.statusCode || upload.error.status);
+            throw new Error([400, 403, 404].includes(st)
+              ? "Bildupload abgelehnt. Bitte zuerst das aktualisierte supabase/studio.sql im SQL Editor ausführen."
+              : "Bildupload fehlgeschlagen. Prüfe deine Verbindung.");
+          }
+          uploadedPostPath = path;
+          const imgUpdate = await client.from("posts").update({ image_path: path }).eq("id", savedRow.id).select().single();
+          if (imgUpdate.error) {
+            if (imgUpdate.error.code) window.vibesStudioHost?.removeImage?.(path);
+            throw new Error(["PGRST204", "42703"].includes(imgUpdate.error.code)
+              ? "Bitte zuerst das aktualisierte supabase/studio.sql im Supabase SQL Editor ausführen."
+              : "Vorschaubild konnte nicht verknüpft werden.");
+          }
+          if (row.image_path && row.image_path !== path) window.vibesStudioHost?.removeImage?.(row.image_path);
+          uploadedPostPath = null;
+          savedRow = imgUpdate.data;
+          const signed = await window.vibesStudioHost.signUrls([path]).catch(() => new Map());
+          savedRow.image_url = signed.get(path) || "";
+        } else if (clearPostArt && row.image_path) {
+          window.vibesStudioHost?.removeImage?.(row.image_path);
+          savedRow.image_url = "";
+        } else if (savedRow.image_path && savedRow.image_path === row.image_path) {
+          savedRow.image_url = row.image_url;
+        }
       }
       if (owner !== account) return;
       if (form.isConnected) panel.close();
-      applyChange(table, result.data, remove);
+      applyChange(table, savedRow, remove);
       notify(remove ? "Eintrag gelöscht" : "Gespeichert");
     } catch (failure) {
+      if (uploadedPostPath) window.vibesStudioHost?.removeImage?.(uploadedPostPath);
       error.textContent = failure.message;
     } finally {
       form.ariaBusy = "false";

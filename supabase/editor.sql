@@ -148,13 +148,18 @@ drop policy if exists admin_home_rows on public.home_rows;
 create policy admin_home_rows on public.home_rows for all to authenticated
   using ((select vibes_private.is_admin())) with check ((select vibes_private.is_admin()));
 
--- Restriktive Leseregel für den privaten Bilder-Bucket so aktualisieren, dass sowohl
--- Thumbnails, Fokus-Coverarts als auch (falls vorhanden) Sammlungs-Coverarts lesbar bleiben.
+-- Restriktive Leseregel für den privaten Bilder-Bucket so aktualisieren, dass
+-- Thumbnails, Fokus-Coverarts, Roadmap-Bilder und Sammlungs-Coverarts lesbar bleiben.
 do $$
 declare
   has_collections boolean := to_regclass('public.collections') is not null;
+  has_post_art boolean := exists (select from information_schema.columns where table_schema = 'public'
+    and table_name = 'posts' and column_name = 'image_path');
   clause text := 'exists (select from public.videos v where v.thumbnail_path = objects.name or v.hero_cover_path = objects.name)';
 begin
+  if has_post_art then
+    clause := clause || ' or exists (select from public.posts p where p.image_path = objects.name)';
+  end if;
   if has_collections then
     clause := clause || ' or exists (select from public.collections c where c.cover_path = objects.name or c.backdrop_path = objects.name)';
   end if;

@@ -107,24 +107,29 @@ create policy vibes_collection_art_add on storage.objects for insert to authenti
     where objects.name ~ ('^collections/' || c.id::text || '/[0-9a-f-]{36}\.(webp|jpg)$')
   ));
 
--- Restriktive Leseregel neu aufbauen. hero_cover_path gibt es erst nach editor.sql,
--- deshalb entscheidet der tatsächliche Stand der Tabelle über die Bedingung.
+-- Restriktive Leseregel neu aufbauen. hero_cover_path und posts.image_path hängen vom
+-- Migrationsstand ab, deshalb entscheidet der tatsächliche Stand der Tabellen über die Bedingung.
 do $$
 declare
   hero text := '';
+  post_art text := '';
 begin
   if exists (select from information_schema.columns where table_schema = 'public'
              and table_name = 'videos' and column_name = 'hero_cover_path') then
     hero := ' or v.hero_cover_path = objects.name';
   end if;
+  if exists (select from information_schema.columns where table_schema = 'public'
+             and table_name = 'posts' and column_name = 'image_path') then
+    post_art := ' or exists (select from public.posts p where p.image_path = objects.name)';
+  end if;
   execute 'drop policy if exists thumbnail_audience on storage.objects';
   execute format($policy$
     create policy thumbnail_audience on storage.objects as restrictive for select to authenticated
       using (bucket_id <> 'video-thumbnails' or (select vibes_private.is_admin())
-        or exists (select from public.videos v where v.thumbnail_path = objects.name%s)
+        or exists (select from public.videos v where v.thumbnail_path = objects.name%s)%s
         or exists (select from public.collections c
           where c.cover_path = objects.name or c.backdrop_path = objects.name))
-  $policy$, hero);
+  $policy$, hero, post_art);
 end;
 $$;
 

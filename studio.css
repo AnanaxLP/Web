@@ -105,10 +105,86 @@ button.moment-body:hover { border-color: #ffce2566 }
   color: #17151d; border-radius: 50%; box-shadow: 0 0 0 8px var(--bg);
 }
 .stop article {
+  position: relative;
   border-radius: 18px; padding: clamp(20px,2vw,32px); background: #18191e;
   background: linear-gradient(155deg,color-mix(in srgb,var(--tone) 10%,#15161b),#15161b 85%);
   border: 1px solid #ffffff14;
 }
+.stop.has-note { padding-bottom: 34px }
+.stop article.has-preview { padding-left: 196px; min-height: 136px }
+.stop:nth-child(odd of .stop) article.has-preview { padding-left: clamp(20px,2vw,32px); padding-right: 196px }
+.road-note {
+  position: absolute;
+  top: 50%;
+  left: -24px;
+  z-index: 2;
+  width: 186px;
+  padding: 7px 7px 9px;
+  border-radius: 11px;
+  background: linear-gradient(160deg, #292b36, #1b1d25);
+  border: 1px solid #ffffff28;
+  box-shadow: 0 16px 34px #000b, 0 3px 10px #0008;
+  transform: translateY(-50%) rotate(-4.8deg);
+  transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease;
+  text-align: center;
+}
+.stop:nth-child(odd of .stop) .road-note {
+  left: auto;
+  right: -24px;
+  transform: translateY(-50%) rotate(4.8deg);
+}
+.road-note:hover, .road-note:focus-visible {
+  z-index: 3;
+  transform: translateY(calc(-50% - 5px)) rotate(-1deg) scale(1.06);
+  border-color: var(--tone, var(--yellow));
+  box-shadow: 0 22px 44px #000d, 0 0 0 1px var(--tone, var(--yellow));
+}
+.stop:nth-child(odd of .stop) .road-note:hover,
+.stop:nth-child(odd of .stop) .road-note:focus-visible {
+  transform: translateY(calc(-50% - 5px)) rotate(1deg) scale(1.06);
+}
+.road-note-frame {
+  display: block;
+  aspect-ratio: 16/9;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #101116;
+}
+.road-note-frame img { width: 100%; height: 100%; object-fit: cover }
+.road-note-caption {
+  display: block;
+  margin-top: 6px;
+  font: 700 15px/1 Caveat, cursive;
+  color: color-mix(in srgb, var(--tone, var(--yellow)) 86%, white);
+  letter-spacing: .02em;
+}
+.paperclip {
+  position: absolute;
+  top: -17px;
+  right: 16px;
+  width: 22px;
+  height: 40px;
+  color: #dce0eb;
+  filter: drop-shadow(0 3px 4px #000c);
+  transform: rotate(14deg);
+  pointer-events: none;
+}
+.stop:nth-child(odd of .stop) .paperclip {
+  right: auto;
+  left: 16px;
+  transform: rotate(-14deg);
+}
+.paperclip-svg { width: 100%; height: 100% }
+.road-lightbox { display: grid; gap: 14px; margin-top: 18px }
+.road-lightbox-img {
+  border-radius: 14px; overflow: hidden; border: 1px solid #ffffff1c; background: #0e0f14;
+}
+.road-lightbox-img img { width: 100%; max-height: 62dvh; object-fit: contain; margin: auto }
+.road-lightbox p { margin: 0; white-space: pre-wrap }
+.roadmap-art { display: grid; gap: 12px }
+.roadmap-art-preview { max-width: 320px }
+.roadmap-manage li { grid-template-columns: minmax(0, 1fr) auto }
+.roadmap-manage li.has-thumb { grid-template-columns: clamp(88px, 11vw, 144px) minmax(0, 1fr) auto }
 .stop time, .bulletins time, .news-feed time { color: var(--tone,var(--yellow)); font-size: 13px; font-weight: 720; letter-spacing: .08em; text-transform: uppercase }
 .stop p, .news-feed p { white-space: pre-wrap; margin-top: 14px; color: #cccdd4; line-height: 1.7; font-weight: 440 }
 .stop p:empty { display: none }
@@ -286,6 +362,36 @@ button.moment-body:hover { border-color: #ffce2566 }
   background: #ffffff14; padding: 2px 6px; border-radius: 5px; font-size: .92em; color: #f6e39c;
 }
 
+@media (max-width: 980px) {
+  .stop article.has-preview,
+  .stop:nth-child(odd of .stop) article.has-preview {
+    padding: clamp(18px, 2vw, 28px);
+    min-height: 0;
+  }
+  .road-note,
+  .stop:nth-child(odd of .stop) .road-note {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    display: inline-block;
+    margin-top: 18px;
+    width: min(100%, 210px);
+    transform: rotate(-2.5deg);
+  }
+  .stop:nth-child(odd of .stop) .road-note { transform: rotate(2.5deg) }
+  .road-note:hover, .road-note:focus-visible,
+  .stop:nth-child(odd of .stop) .road-note:hover,
+  .stop:nth-child(odd of .stop) .road-note:focus-visible {
+    transform: translateY(-3px) rotate(0deg) scale(1.03);
+  }
+  .paperclip, .stop:nth-child(odd of .stop) .paperclip {
+    left: 16px;
+    right: auto;
+    top: -15px;
+    transform: rotate(-12deg);
+  }
+}
 @media (max-width: 900px) {
   .history { --rail: 135px }
   .moment-body { margin-left: 24px }

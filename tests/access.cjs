@@ -152,10 +152,17 @@ async function studio({db, rows, login, admin, friend}) {
   await db.exec("delete from audience_groups where all_except");
   await db.exec("reset role");
   await db.exec(sql("studio"));
+  await login(admin);
+  const [{id: roadId}] = await rows("select id from posts where kind='roadmap' limit 1");
+  const roadArt = `posts/${roadId}/44444444-4444-4444-8444-444444444444.webp`;
+  await db.exec(`
+    insert into storage.objects(bucket_id,name) values ('video-thumbnails','${roadArt}');
+    update posts set image_path='${roadArt}' where id='${roadId}';
+  `);
   await login(friend);
   assert.deepEqual(await titles("videos"), ["Plan","Zweiter Admin"]);
   assert.deepEqual(await titles("posts"), ["Familie","Reise"]);
-  assert.deepEqual(await rows("select name from storage.objects"), [{name:image}]);
+  assert.deepEqual((await rows("select name from storage.objects order by name")).map(r => r.name), [image, roadArt].sort());
   await login(admin);
   await db.exec("update videos set youtube_id='aaaaaaaaaaa', release_date='2026-03-01' where title='Plan'");
   await db.exec("update members set status='blocked' where not is_admin");
