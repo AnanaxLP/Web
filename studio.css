@@ -210,7 +210,7 @@ nav [data-icon="bookmark"] { display: none }
 }
 .bulletins strong { font-size: 20px; font-weight: 710; margin-bottom: 10px; color: white }
 .news-feed { max-width: 840px }
-.news-feed article { border-top: 1px solid #ffffff22; padding: 28px 0 38px; scroll-margin-top: calc(var(--header) + 20px) }
+.news-feed article { border-top: 1px solid #ffffff22; padding: 28px 0 38px; scroll-margin-top: calc(var(--header) + var(--safe-top) + 20px) }
 
 /* Erweiterter Website-Editor, Fokus-Designer, Kategorien & Zeilen */
 #studio-btn {
