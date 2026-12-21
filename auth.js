@@ -30,7 +30,7 @@
 
   const collectionIds = () => new Set(window.vibesCollections?.getAll?.().map(collection => collection.id));
 
-  function resetSession(keepCollections = false) {
+  function resetSession(keepCollections = false, keepSupport = false) {
     account = null;
     stopLengthReader();
     saved.clear();
@@ -41,9 +41,11 @@
     manageCategory = "all";
     focusQuery = "";
     focusPreviewIndex = 0;
+    focusPreviewDevice = null;
     timelineMode = "event";
     window.vibesTimeline?.reset?.();
     if (!keepCollections) window.vibesCollections?.reset?.();
+    if (!keepSupport) window.vibesSupport?.reset?.();
     setCategories(defaultCategories);
     setHomeRows(defaultHomeRows);
     setVideos([]);
@@ -103,8 +105,8 @@
     if (await signImages(rows)) renewImages = Date.now() + imageHours / 2 * 3600000;
   }
 
-  function enter(member, rows = [], state = emptyStudio(), { keepCollections = false } = {}) {
-    if (account) resetSession(keepCollections);
+  function enter(member, rows = [], state = emptyStudio(), { keepCollections = false, keepSupport = false } = {}) {
+    if (account) resetSession(keepCollections, keepSupport);
     videoRows = rows;
     studio = state;
     if (!member.preview) {
@@ -190,9 +192,10 @@
         Object.assign(next, { tags: tags.data, groups: groups.data, members: members.data });
       }
     }
-    const colState = window.vibesCollections?.fetchState
-      ? await window.vibesCollections.fetchState(client)
-      : null;
+    const [colState, supportState] = await Promise.all([
+      window.vibesCollections?.fetchState ? window.vibesCollections.fetchState(client) : null,
+      window.vibesSupport?.fetchState ? window.vibesSupport.fetchState(client) : null,
+    ]);
     if (request !== revision || version !== changeVersion) return;
     const same = account?.id === member.id && account.is_admin === member.is_admin && account.email === member.email;
     const previous = new Map(videoRows.map(row => [row.id, row]));
@@ -205,9 +208,12 @@
       ? await window.vibesCollections.commitState(colState, { signUrls: async p => (await signUrls(p)) || new Map(), renew: renew || !same, sameAccount: same })
       : { changed: false };
     if (request !== revision || version !== changeVersion) return;
+    const supportCommit = supportState && window.vibesSupport?.commitState
+      ? window.vibesSupport.commitState(supportState)
+      : { changed: false };
     const nextCollections = collectionIds();
     const lostCollection = [...shownCollections].some(id => !nextCollections.has(id));
-    const changed = baseChanged || Boolean(colCommit?.changed) || lostCollection;
+    const changed = baseChanged || Boolean(colCommit?.changed) || Boolean(supportCommit?.changed) || lostCollection;
     if (!changed && !renew) return;
     for (const row of rows) {
       const old = previous.get(row.id);
@@ -227,7 +233,7 @@
       if (needsSign.length) await signImages(needsSign);
     }
     if (request !== revision || version !== changeVersion) return;
-    if (!same) return enter(member, rows, next, { keepCollections: Boolean(colState) });
+    if (!same) return enter(member, rows, next, { keepCollections: Boolean(colState), keepSupport: Boolean(supportState) });
     const visible = new Set(rows.map(row => row.id));
     const lostAccess = lostCollection || videoRows.some(row => !visible.has(row.id));
     if (lostAccess) {
@@ -505,7 +511,8 @@ ${escapeText(row.description || "")}</textarea></label>
     return chips;
   }
 
-  // Visueller Live-Editor für „Im Fokus“: Schrift, Wort-Presets (Schweden Vlog u. v. m.) & separates Coverart.
+  // Visueller Live-Editor für „Im Fokus“: Schrift, Wort-Presets (Schweden Vlog u. v. m.), separates Coverart
+  // und getrenntes Bild-Layout für PC und Handy mit Live-Vorschau beider Geräte.
   function editHero(id) {
     const row = videoRows.find(video => video.id === id);
     const video = byId(id);
@@ -523,11 +530,26 @@ ${escapeText(row.description || "")}</textarea></label>
     let pickedHero = null;
     let pickedHeroUrl = null;
     let resetHeroCover = false;
+    // Vorschau: "desktop" | "phone" | "both". target = Layout, das Regler und Presets gerade ändern.
+    let view = matchMedia("(max-width: 680px)").matches ? "phone"
+      : matchMedia("(min-width: 1000px)").matches ? "both" : "desktop";
+    let target = view === "both" ? "phone" : view;
+    let presetTarget = "";
+    let pan = null;
+    const deviceLabel = kind => kind === "phone" ? "Handy" : "PC";
 
     showPanel("Im Fokus gestalten", `
       <form id="hero-form">
-        <div class="hero-live-stage">
-          <div class="hero-live-canvas" id="hero-live-preview"></div>
+        <div class="hero-designer" id="hero-designer">
+          <div class="hero-view-bar">
+            <div class="seg" role="group" aria-label="Vorschau">
+              <button type="button" data-hero-view="desktop">${icon("monitor")}PC</button>
+              <button type="button" data-hero-view="phone">${icon("phone")}Handy</button>
+              <button type="button" class="seg-both" data-hero-view="both">${icon("layers")}Beide</button>
+            </div>
+            <span class="hero-view-hint" id="hero-view-hint"></span>
+          </div>
+          <div class="hero-sims" id="hero-sims"></div>
         </div>
 
         <label class="tick featured-toggle">
@@ -535,20 +557,58 @@ ${escapeText(row.description || "")}</textarea></label>
           Dieses Video auf der Startseite unter „Im Fokus“ anzeigen
         </label>
 
-        <fieldset>
-          <legend>Coverart für „Im Fokus“ (Thumbnail bleibt unverändert)</legend>
+        <fieldset class="hero-layout">
+          <legend>Coverart &amp; Bildausschnitt</legend>
           <p class="image-state" id="hero-image-state" role="status"></p>
           <div class="actions image-actions">
             <button type="button" class="action secondary" data-hero-pick>${icon("image")}Eigenes Fokus-Coverart wählen</button>
             <button type="button" class="action secondary" data-hero-reset>Video-Thumbnail verwenden</button>
             <input type="file" name="heroFile" accept="image/jpeg,image/png,image/webp" aria-label="Eigenes Fokus-Coverart" hidden>
           </div>
-          <div class="hero-subrow">
-            <span class="sub-label">Bildausschnitt</span>
-            <div class="choices compact" id="hero-pos-choices">${Object.entries(HERO_POSITIONS).map(([pos, label]) =>
-              `<button type="button" data-hero-pos="${pos}" aria-pressed="${state.hero_position === pos}">${label}</button>`).join("")}</div>
+
+          <div class="layout-head">
+            <span class="sub-label">Layout bearbeiten für</span>
+            <div class="seg" role="group" aria-label="Layout bearbeiten für">
+              <button type="button" data-hero-target="desktop">${icon("monitor")}PC</button>
+              <button type="button" data-hero-target="phone">${icon("phone")}Handy</button>
+            </div>
+            <span class="layout-tip" id="hero-layout-tip"></span>
           </div>
-          <small>Dieses Bild erscheint ausschließlich als großes Hintergrundbild bei „Im Fokus“. Das normale Thumbnail in den Videoreihen bleibt unberührt.</small>
+
+          <div class="hero-subrow" data-layout="phone">
+            <span class="sub-label">Darstellung auf dem Handy</span>
+            <div class="mode-grid">${Object.entries(HERO_MOBILE_MODES).map(([key, info]) =>
+              `<button type="button" class="mode-card" data-hero-mode="${key}">
+                <span class="mode-icon mode-${key}" aria-hidden="true"><i></i></span>
+                <strong>${info.label}</strong><small>${escapeText(info.desc)}</small>
+              </button>`).join("")}</div>
+          </div>
+
+          <div class="hero-subrow" data-layout="crop">
+            <span class="sub-label">Schnell-Presets</span>
+            <div class="choices compact" id="hero-pos-choices"></div>
+          </div>
+          <div class="range-grid" data-layout="crop">
+            <label class="range-field"><span>Horizontal <output id="hero-out-x"></output></span>
+              <input type="range" name="layoutX" min="0" max="100" step="1"></label>
+            <label class="range-field"><span>Vertikal <output id="hero-out-y"></output></span>
+              <input type="range" name="layoutY" min="0" max="100" step="1"></label>
+            <label class="range-field"><span>Zoom <output id="hero-out-zoom"></output></span>
+              <input type="range" name="layoutZoom" min="100" max="${Math.round(HERO_ZOOM_MAX * 100)}" step="1"></label>
+          </div>
+          <p class="layout-note" data-layout="framed">Das Handy zeigt das komplette 16:9-Bild unter der Kopfzeile – nichts wird abgeschnitten. Titel und Buttons stehen darunter.</p>
+
+          <div class="hero-subrow" data-layout="phone">
+            <span class="sub-label">Abdunklung hinter dem Titel</span>
+            <div class="choices compact" id="hero-scrim-choices">${Object.entries(HERO_SCRIMS).map(([key, label]) =>
+              `<button type="button" data-hero-scrim="${key}">${label}</button>`).join("")}</div>
+          </div>
+
+          <div class="actions image-actions layout-actions">
+            <button type="button" class="action secondary" data-hero-copy-desktop data-layout="phone">${icon("monitor")}PC-Ausschnitt auf Handy übernehmen</button>
+            <button type="button" class="action secondary" data-hero-layout-reset></button>
+          </div>
+          <small>Coverart und Layout gelten nur für das große Startbild. PC- und Handy-Layout werden getrennt gespeichert, das Thumbnail in den Videoreihen bleibt unberührt.</small>
         </fieldset>
 
         <fieldset>
@@ -607,21 +667,41 @@ ${escapeText(row.description || "")}</textarea></label>
           <button class="action primary" type="submit">Speichern</button>
           <button class="action secondary" type="button" data-hero-style-reset>Schrift zurücksetzen</button>
         </div>
-      </form>`, { wide: true });
+      </form>`, { wide: true, sheet: "hero" });
 
     const form = $("#hero-form");
-    const { featured, heroFile, heroTitle, heroEyebrow, accentText, heroColor } = form.elements;
-    const previewBox = $("#hero-live-preview");
+    const { featured, heroFile, heroTitle, heroEyebrow, accentText, heroColor, layoutX, layoutY, layoutZoom } = form.elements;
+    const designer = $("#hero-designer");
+    const simsBox = $("#hero-sims");
+    const viewHint = $("#hero-view-hint");
+    const layoutTip = $("#hero-layout-tip");
+    const posChoices = $("#hero-pos-choices");
+    const outX = $("#hero-out-x");
+    const outY = $("#hero-out-y");
+    const outZoom = $("#hero-out-zoom");
     const imageState = $("#hero-image-state");
     const wordChipsBox = $("#hero-word-chips");
     const presetGrid = $("#hero-accent-presets");
     const pickBtn = form.querySelector("[data-hero-pick]");
     const resetBtn = form.querySelector("[data-hero-reset]");
+    const layoutResetBtn = form.querySelector("[data-hero-layout-reset]");
     const resetStyleBtn = form.querySelector("[data-hero-style-reset]");
     const submitBtn = form.querySelector('[type="submit"]');
     const error = form.querySelector('[role="alert"]');
+    // Neu skalieren, wenn sich die Breite ändert (Fenster, Scrollleiste). rAF vermeidet ResizeObserver-Schleifen.
+    let stageWidth = 0;
+    const resizer = typeof ResizeObserver === "function" ? new ResizeObserver(entries => {
+      const width = Math.round(entries[0].contentRect.width);
+      if (width === stageWidth) return;
+      stageWidth = width;
+      requestAnimationFrame(() => window.vibesFitHeroSims?.(designer));
+    }) : null;
+    resizer?.observe(designer);
 
-    panel.addEventListener("close", () => URL.revokeObjectURL(pickedHeroUrl), { once: true });
+    panel.addEventListener("close", () => {
+      URL.revokeObjectURL(pickedHeroUrl);
+      resizer?.disconnect();
+    }, { once: true });
 
     function currentDisplayTitle() {
       return state.style.title.trim() || video.title.split(" | ")[0];
@@ -632,6 +712,19 @@ ${escapeText(row.description || "")}</textarea></label>
       if (resetHeroCover) return photo(video.cover);
       return video.heroCover || photo(video.cover);
     }
+
+    // Layout-Werte des gerade bearbeiteten Geräts (PC: hero_position + desktopZoom, Handy: mobilePos + mobileZoom).
+    const targetPos = () => target === "phone" ? state.style.mobilePos : state.hero_position;
+    const targetZoom = () => safeHeroZoom(target === "phone" ? state.style.mobileZoom : state.style.desktopZoom);
+    function setPos(device, pos) {
+      if (device === "phone") state.style.mobilePos = safeHeroPosition(pos, HERO_DEFAULT_POS_M);
+      else state.hero_position = safeHeroPosition(pos);
+    }
+    function setZoom(device, zoom) {
+      if (device === "phone") state.style.mobileZoom = safeHeroZoom(zoom);
+      else state.style.desktopZoom = safeHeroZoom(zoom);
+    }
+    const panEnabled = device => device !== "phone" || state.style.mobileMode !== "framed";
 
     function syncWordChips() {
       const display = currentDisplayTitle();
@@ -673,23 +766,82 @@ ${escapeText(row.description || "")}</textarea></label>
       resetBtn.hidden = !hasCustom;
     }
 
+    // Komplett neu zeichnen (Titel, Schrift, Bild, Ansicht oder Handy-Modus geändert).
+    function syncSims() {
+      const style = normalizeHeroStyle(state.style, video);
+      const devices = view === "both" ? ["desktop", "phone"] : [view];
+      simsBox.innerHTML = '<span class="sim-probe" aria-hidden="true"></span>' + devices.map(device => heroSimHtml(video, device, {
+        styleOverride: style,
+        backdropSrc: currentBackdropSrc(),
+        positionOverride: state.hero_position,
+        target: view === "both" && device === target,
+      })).join("");
+      designer.dataset.view = view;
+      window.vibesFitHeroSims?.(designer);
+      window.vibesFitHeroTitles?.(simsBox);
+      syncLayout();
+    }
+
+    // Schneller Weg für Ziehen und Regler: nur CSS-Variablen und Klassen der vorhandenen Vorschau ändern.
+    function syncLayout() {
+      const style = normalizeHeroStyle(state.style, video);
+      const vars = heroLayoutVarMap(style, state.hero_position);
+      simsBox.querySelectorAll(".backdrop, .backdrop-ambient").forEach(img => {
+        for (const [name, value] of Object.entries(vars)) img.style.setProperty(name, value);
+      });
+      simsBox.querySelectorAll(".sim-hero").forEach(hero => applyHeroSectionClasses(hero, style));
+      simsBox.querySelectorAll(".sim-slot").forEach(slot => {
+        slot.classList.toggle("is-target", view === "both" && slot.dataset.sim === target);
+        slot.classList.toggle("can-pan", panEnabled(slot.dataset.sim));
+      });
+      syncLayoutControls();
+    }
+
+    function setRange(input, output, value, text, min, max) {
+      input.value = value;
+      input.style.setProperty("--fill", ((value - min) / (max - min) * 100).toFixed(1) + "%");
+      output.textContent = text;
+    }
+
+    function syncLayoutControls() {
+      const phone = target === "phone";
+      const framed = phone && state.style.mobileMode === "framed";
+      const [x, y] = parseHeroPos(targetPos()) || [50, 50];
+      const zoom = targetZoom();
+      setRange(layoutX, outX, x, x + " %", 0, 100);
+      setRange(layoutY, outY, y, y + " %", 0, 100);
+      setRange(layoutZoom, outZoom, Math.round(zoom * 100), zoom.toFixed(2).replace(".", ",") + "×", 100, HERO_ZOOM_MAX * 100);
+      if (presetTarget !== target) {
+        presetTarget = target;
+        posChoices.innerHTML = Object.entries(phone ? HERO_MOBILE_POSITIONS : HERO_POSITIONS).map(([pos, label]) =>
+          `<button type="button" data-hero-pos="${pos}">${label}</button>`).join("");
+      }
+      const current = safeHeroPosition(targetPos(), phone ? HERO_DEFAULT_POS_M : HERO_DEFAULT_POS);
+      posChoices.querySelectorAll("[data-hero-pos]").forEach(b => b.setAttribute("aria-pressed", b.dataset.heroPos === current));
+      form.querySelectorAll('[data-layout="phone"]').forEach(el => el.hidden = !phone);
+      form.querySelectorAll('[data-layout="crop"]').forEach(el => el.hidden = framed);
+      form.querySelectorAll('[data-layout="framed"]').forEach(el => el.hidden = !framed);
+      form.querySelectorAll("[data-hero-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.heroView === view));
+      form.querySelectorAll("[data-hero-target]").forEach(b => b.setAttribute("aria-pressed", b.dataset.heroTarget === target));
+      form.querySelectorAll("[data-hero-mode]").forEach(b => b.setAttribute("aria-pressed", b.dataset.heroMode === state.style.mobileMode));
+      form.querySelectorAll("[data-hero-scrim]").forEach(b => b.setAttribute("aria-pressed", b.dataset.heroScrim === state.style.mobileScrim));
+      layoutResetBtn.textContent = `${deviceLabel(target)}-Layout zurücksetzen`;
+      layoutTip.textContent = framed ? "Komplettes Bild – kein Ausschnitt nötig."
+        : view === "both" ? `Regler steuern das ${deviceLabel(target)}-Layout.`
+          : `Ziehe das Bild in der ${deviceLabel(target)}-Vorschau.`;
+      viewHint.textContent = view === "both" ? "Ziehen in einer Vorschau verschiebt deren Ausschnitt"
+        : panEnabled(view) ? "Bild ziehen = Ausschnitt verschieben" : "";
+    }
+
     function syncPreview() {
       syncWordChips();
       syncPresetCards();
       syncImageState();
-      previewBox.innerHTML = heroContentHtml(video, {
-        preview: true,
-        styleOverride: state.style,
-        backdropSrc: currentBackdropSrc(),
-        positionOverride: state.hero_position,
-      });
-      window.vibesFitHeroTitles?.(previewBox);
+      syncSims();
       form.querySelectorAll("[data-title-style]").forEach(b =>
         b.setAttribute("aria-pressed", b.dataset.titleStyle === state.style.title_style));
       form.querySelectorAll("[data-hero-size]").forEach(b =>
         b.setAttribute("aria-pressed", b.dataset.heroSize === state.style.size));
-      form.querySelectorAll("[data-hero-pos]").forEach(b =>
-        b.setAttribute("aria-pressed", b.dataset.heroPos === state.hero_position));
       form.querySelectorAll("[data-hero-color]").forEach(b =>
         b.setAttribute("aria-pressed", b.dataset.heroColor === state.style.color.toLowerCase()));
       heroColor.value = state.style.color;
@@ -710,6 +862,14 @@ ${escapeText(row.description || "")}</textarea></label>
       syncPreview();
     };
     heroColor.oninput = () => { state.style.color = safeHexColor(heroColor.value); syncPreview(); };
+    layoutX.oninput = layoutY.oninput = () => {
+      setPos(target, formatHeroPos([clampHeroPct(Number(layoutX.value)), clampHeroPct(Number(layoutY.value))]));
+      syncLayout();
+    };
+    layoutZoom.oninput = () => {
+      setZoom(target, Number(layoutZoom.value) / 100);
+      syncLayout();
+    };
 
     form.addEventListener("click", event => {
       const btn = event.target.closest("button");
@@ -736,14 +896,88 @@ ${escapeText(row.description || "")}</textarea></label>
       } else if (d.heroSize) {
         state.style.size = d.heroSize;
         syncPreview();
-      } else if (d.heroPos) {
-        state.hero_position = d.heroPos;
-        syncPreview();
       } else if (d.heroColor) {
         state.style.color = safeHexColor(d.heroColor);
         syncPreview();
+      } else if (d.heroView) {
+        view = ["desktop", "phone", "both"].includes(d.heroView) ? d.heroView : "desktop";
+        if (view !== "both") target = view;
+        syncSims();
+      } else if (d.heroTarget) {
+        target = d.heroTarget === "phone" ? "phone" : "desktop";
+        if (view !== "both" && view !== target) {
+          view = target;
+          syncSims();
+        } else syncLayout();
+      } else if (d.heroPos) {
+        setPos(target, d.heroPos);
+        syncLayout();
+      } else if (d.heroMode) {
+        state.style.mobileMode = Object.hasOwn(HERO_MOBILE_MODES, d.heroMode) ? d.heroMode : "cover";
+        syncSims(); // Der Modus fügt die unscharfe Hintergrundkopie hinzu oder entfernt sie.
+      } else if (d.heroScrim) {
+        state.style.mobileScrim = Object.hasOwn(HERO_SCRIMS, d.heroScrim) ? d.heroScrim : "normal";
+        syncLayout();
+      } else if ("heroCopyDesktop" in d) {
+        state.style.mobileMode = "cover";
+        state.style.mobilePos = state.hero_position;
+        state.style.mobileZoom = safeHeroZoom(state.style.desktopZoom);
+        syncSims();
+        layoutTip.textContent = "PC-Ausschnitt fürs Handy übernommen.";
+      } else if ("heroLayoutReset" in d) {
+        if (target === "phone") {
+          Object.assign(state.style, { mobileMode: "cover", mobilePos: HERO_DEFAULT_POS_M, mobileZoom: 1, mobileScrim: "normal" });
+        } else {
+          state.hero_position = HERO_DEFAULT_POS;
+          state.style.desktopZoom = 1;
+        }
+        syncSims();
       }
     });
+
+    // Drag-to-Pan direkt in der Vorschau: Bewegung in Prozent des überstehenden Bildanteils umrechnen.
+    simsBox.addEventListener("pointerdown", event => {
+      const slot = event.target.closest(".sim-slot");
+      if (!slot || !event.isPrimary || event.pointerType === "mouse" && event.button !== 0 || submitBtn.disabled) return;
+      const device = slot.dataset.sim === "phone" ? "phone" : "desktop";
+      if (target !== device) {
+        target = device;
+        syncLayout();
+      }
+      const img = slot.querySelector(".sim-hero .backdrop");
+      if (!img || !panEnabled(device)) return;
+      event.preventDefault();
+      const zoom = targetZoom();
+      const naturalW = img.naturalWidth || 16;
+      const naturalH = img.naturalHeight || 9;
+      const boxW = img.offsetWidth / zoom;
+      const boxH = img.offsetHeight / zoom;
+      const cover = Math.max(boxW / naturalW, boxH / naturalH);
+      const [x, y] = parseHeroPos(targetPos()) || [50, 50];
+      pan = {
+        id: event.pointerId, device, slot, startX: event.clientX, startY: event.clientY, x, y,
+        overX: zoom * naturalW * cover - boxW,
+        overY: zoom * naturalH * cover - boxH,
+        scale: parseFloat(slot.style.getPropertyValue("--s")) || 1,
+      };
+      try { slot.setPointerCapture(event.pointerId); } catch { /* Ohne Capture funktioniert Ziehen innerhalb der Vorschau. */ }
+      slot.classList.add("is-panning");
+    });
+    simsBox.addEventListener("pointermove", event => {
+      if (!pan || event.pointerId !== pan.id) return;
+      const dx = (event.clientX - pan.startX) / pan.scale;
+      const dy = (event.clientY - pan.startY) / pan.scale;
+      const x = pan.overX > 1 ? clampHeroPct(pan.x - dx / pan.overX * 100) : pan.x;
+      const y = pan.overY > 1 ? clampHeroPct(pan.y - dy / pan.overY * 100) : pan.y;
+      setPos(pan.device, formatHeroPos([x, y]));
+      syncLayout();
+    });
+    const endPan = event => {
+      if (!pan || event.pointerId !== pan.id) return;
+      pan.slot.classList.remove("is-panning");
+      pan = null;
+    };
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) simsBox.addEventListener(type, endPan);
 
     pickBtn.onclick = () => heroFile.click();
     resetBtn.onclick = () => {
@@ -755,10 +989,11 @@ ${escapeText(row.description || "")}</textarea></label>
       syncPreview();
     };
     resetStyleBtn.onclick = () => {
-      state.style = {
+      // Nur die Schrift zurücksetzen, das PC- und Handy-Layout bleibt erhalten.
+      Object.assign(state.style, {
         title: "", eyebrow: "", title_style: "compact", size: "md",
         accent_text: "", accent_preset: "none", color: "#ffce25",
-      };
+      });
       heroTitle.value = "";
       heroEyebrow.value = "";
       accentText.value = "";
@@ -792,15 +1027,12 @@ ${escapeText(row.description || "")}</textarea></label>
       event.preventDefault();
       if (submitBtn.disabled || owner !== account) return;
       error.textContent = "";
-      const cleanStyle = {
-        title: state.style.title.trim().slice(0, 150),
-        eyebrow: state.style.eyebrow.trim().slice(0, 40),
-        title_style: state.style.title_style,
-        size: state.style.size,
-        accent_text: state.style.accent_text.trim().slice(0, 60),
-        accent_preset: state.style.accent_preset,
-        color: safeHexColor(state.style.color),
-      };
+      // normalizeHeroStyle liefert nur bekannte Schlüssel mit geprüften Werten (Texte gekürzt, Zahlen geklemmt, Enums).
+      const cleanStyle = normalizeHeroStyle(state.style, video);
+      if (JSON.stringify(cleanStyle).length > 1800) {
+        error.textContent = "Titel oder Kopfzeile sind zu lang. Bitte kürzen.";
+        return;
+      }
       const patch = {
         featured: state.featured,
         hero_position: safeHeroPosition(state.hero_position),
@@ -1199,7 +1431,9 @@ ${escapeText(row.description || "")}</textarea></label>
     if (!account) return;
     showPanel(account.preview ? "Lokale Vorschau" : "Mein Konto",
       `<p id="identity"></p><div class="actions profile-actions">
-      <a class="action secondary" href="#liste">${icon("bookmark")} Meine Liste (${saved.size})</a></div>`);
+      <a class="action secondary" href="#liste">${icon("bookmark")} Meine Liste (${saved.size})</a>
+      <a class="action secondary" href="#faq">${icon("help")} FAQ</a>
+      <button type="button" class="action secondary" data-open-bug>${icon("bug")} Bug melden</button></div>`);
     $("#identity").textContent = account.preview ? "Du siehst nur die Beispieldaten." : account.email;
     const actions = $(".profile-actions");
     if (account.is_admin) {
@@ -1222,6 +1456,10 @@ ${escapeText(row.description || "")}</textarea></label>
     onCollectionsChanged: () => {
       changeVersion++;
       shownCollections = collectionIds();
+      render();
+    },
+    onSupportChanged: () => {
+      changeVersion++;
       render();
     },
     openHeroEditor: id => editHero(id),

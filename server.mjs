@@ -9,7 +9,7 @@ const types = {
 const files = new Set(["index.html", "config.js", "script.js", "catalog.js", "auth.js",
   "vendor/supabase-2.120.0.js", "style.css", "studio.css", "studio.js",
   "timeline.css", "timeline.js",
-  "collections.css", "collections.js", "tv.css", "tv.js"]);
+  "collections.css", "collections.js", "support.css", "support.js", "tv.css", "tv.js"]);
 
 createServer(async (req, res) => {
   const path = req.url.split("?")[0].slice(1) || "index.html";

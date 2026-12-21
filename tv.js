@@ -1,7 +1,7 @@
 // TV-, Fernbedienungs- und Xbox-Controller-Navigation (2D Spatial Navigation + Gamepad API).
 (() => {
   const TV_UA = /\b(Xbox|Tizen|Web0S|SmartTV|AFT[A-Z0-9]|BRAVIA|Android TV|AppleTV|PlayStation|Nintendo)\b/i;
-  const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  const FOCUSABLE = 'a[href], button:not([disabled]), summary, input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
   let activeMode = null; // null | "keys" | "gamepad"
   let hudEl = null;

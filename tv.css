@@ -58,7 +58,11 @@ body.tv-mode .action:focus,
 body.tv-mode .round:focus,
 body.tv-mode .filters a:focus,
 body.tv-mode .choices button:focus,
-body.tv-mode nav a:focus {
+body.tv-mode nav a:focus,
+body.tv-mode .faq-item summary:focus,
+body.tv-mode .footer-links a:focus,
+body.tv-mode .footer-links button:focus,
+body.tv-mode .bug-status-switch button:focus {
   outline: 3px solid var(--yellow);
   outline-offset: 4px;
   box-shadow: 0 0 0 7px #ffce2522;

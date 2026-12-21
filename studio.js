@@ -16,6 +16,7 @@ let manageQuery = "";
 let manageCategory = "all";
 let focusQuery = "";
 let focusPreviewIndex = 0;
+let focusPreviewDevice = null; // "desktop" | "phone"; ohne Auswahl passend zum aktuellen Bildschirm
 let videoFilter = "all";
 const tagNames = ids => studio.tags.filter(tag => ids?.includes(tag.id)).map(tag => tag.name);
 const tagBadges = ids => tagNames(ids).map(name => `<span class="tag">${escapeText(name)}</span>`).join("");
@@ -129,6 +130,8 @@ const tabs = {
   roadmap: "Roadmap",
   news: "News",
   access: "Tags & Gruppen",
+  faq: "FAQ",
+  bugs: "Bugreports",
 };
 const createButton = (type, name) => `<button class="action primary" data-new="${type}">${icon("plus")}${escapeText(name)}</button>`;
 const editButton = (type, row, key = "id") => `<button class="action secondary" data-${type}="${escapeText(row[key])}"
@@ -194,6 +197,80 @@ function focusAddRows() {
   </li>`).join("")}</ul>`;
 }
 
+// Live-Vorschau „Im Fokus“: simulierter PC (1440 × 810) und simuliertes Handy (375 px breit).
+// studio.css bildet darin das echte Startbild in festen Pixeln nach – unabhängig vom aktuellen Bildschirm.
+const SIM_SIZES = { desktop: "PC · 1440 px", phone: "Handy · 375 px" };
+const SIM_NAV = ["Startseite", "Vlogs", "Gaming", "Timeline", "Roadmap"];
+const simDevice = device => device === "phone" ? "phone" : "desktop";
+const defaultSimDevice = () => matchMedia("(max-width: 680px)").matches ? "phone" : "desktop";
+
+function heroSimHtml(video, device, { styleOverride = null, backdropSrc = null, positionOverride = null, target = false } = {}) {
+  const kind = simDevice(device);
+  const phone = kind === "phone";
+  const style = normalizeHeroStyle(styleOverride ?? video.heroStyle, video);
+  const count = highlights.length;
+  const current = Math.max(0, highlights.indexOf(video));
+  const dots = Array.from({ length: count }, (_, i) => `<span${i === current ? ' class="on"' : ""}></span>`).join("");
+  const nav = SIM_NAV.map((label, i) => i ? `<span>${label}</span>` : `<b>${label}</b>`).join("");
+  return `<div class="sim-slot sim-slot-${kind}${target ? " is-target" : ""}" data-sim="${kind}">
+    <div class="sim-device">
+      <div class="sim-screen" role="img" aria-label="Vorschau ${phone ? "auf dem Handy" : "auf dem PC"}">
+        <div class="sim-viewport sim-${kind}" aria-hidden="true">
+          <div class="sim-header">
+            <span class="sim-brand"><img src="assets/ananas.svg" alt="">VibesByAndrew</span>
+            <span class="sim-nav">${nav}</span>
+            <span class="sim-tools">${icon("search")}${icon("bell")}<span class="sim-avatar"></span></span>
+          </div>
+          <div class="sim-hero ${heroSectionClasses(style)}">
+            ${heroContentHtml(video, { preview: true, styleOverride: style, backdropSrc, positionOverride })}
+            ${count > 1 ? `<div class="sim-slider"><span class="sim-round">${icon("left")}</span>
+              <span class="sim-dots">${dots}</span><span class="sim-round">${icon("right")}</span></div>` : ""}
+          </div>
+          <div class="sim-shelf"><strong>Neu hinzugefügt</strong><div class="sim-cards">${"<i></i>".repeat(phone ? 3 : 5)}</div></div>
+        </div>
+      </div>
+    </div>
+    <span class="sim-label">${icon(phone ? "phone" : "monitor")}<span>${SIM_SIZES[kind]}</span><em>wird bearbeitet</em></span>
+  </div>`;
+}
+
+// Skaliert die simulierten Bildschirme passend in ihren Bereich (.hero-sims, Höhe über .sim-probe aus dem CSS).
+function fitHeroSims(root = document) {
+  root.querySelectorAll(".hero-sims").forEach(box => {
+    const width = box.clientWidth;
+    const slots = [...box.querySelectorAll(".sim-slot")].filter(slot => slot.offsetParent !== null);
+    if (!width || !slots.length) return;
+    const maxHeight = box.querySelector(".sim-probe")?.offsetHeight || 360;
+    const parts = slots.map(slot => {
+      const viewport = slot.querySelector(".sim-viewport");
+      const frame = getComputedStyle(slot.querySelector(".sim-device"));
+      return {
+        slot,
+        w: viewport.offsetWidth || 1,
+        h: viewport.offsetHeight || 1,
+        bh: parseFloat(frame.paddingLeft) + parseFloat(frame.paddingRight),
+        bv: parseFloat(frame.paddingTop) + parseFloat(frame.paddingBottom),
+      };
+    });
+    const style = getComputedStyle(box);
+    const stacked = style.flexDirection === "column" || parts.length === 1;
+    const fit = part => Math.min((maxHeight - part.bv) / part.h, (width - part.bh) / part.w);
+    let scales;
+    if (stacked) {
+      scales = parts.map(fit);
+    } else {
+      // Nebeneinander: gleiche Gerätehöhe, zusammen höchstens so breit wie der Bereich.
+      const gap = parseFloat(style.columnGap) || 0;
+      const ratio = parts.reduce((sum, part) => sum + part.w / part.h, 0);
+      const fixed = parts.reduce((sum, part) => sum + part.bh - part.w / part.h * part.bv, 0) + gap * (parts.length - 1);
+      const height = Math.min(maxHeight, (width - fixed) / ratio);
+      scales = parts.map(part => (height - part.bv) / part.h);
+    }
+    parts.forEach((part, i) => part.slot.style.setProperty("--s", Math.max(.05, Math.min(1, scales[i])).toFixed(4)));
+  });
+}
+window.vibesFitHeroSims = fitHeroSims;
+
 function focusOverview() {
   if (!studio.editorReady) {
     return '<p class="hint">Für „Im Fokus“, Schrift-Presets, eigenes Fokus-Coverart sowie Kategorien &amp; Zeilen bitte <code>supabase/editor.sql</code> im Supabase SQL Editor ausführen und die Seite neu laden.</p>';
@@ -203,6 +280,7 @@ function focusOverview() {
   const previewList = pinned.length ? pinned : highlights;
   if (focusPreviewIndex >= previewList.length) focusPreviewIndex = 0;
   const active = previewList[focusPreviewIndex];
+  const device = simDevice(focusPreviewDevice || defaultSimDevice());
 
   const previewHtml = active ? `
     <div class="focus-preview-card">
@@ -210,10 +288,14 @@ function focusOverview() {
         <div class="choices compact" role="group" aria-label="Vorschau-Slide">
           ${previewList.map((v, i) => `<button data-focus-slide="${i}" aria-pressed="${i === focusPreviewIndex}">#${i + 1} ${escapeText(v.title.split(" | ")[0].slice(0, 22))}</button>`).join("")}
         </div>
+        <div class="seg" role="group" aria-label="Vorschau auf PC oder Handy">
+          ${["desktop", "phone"].map(kind => `<button data-focus-device="${kind}" aria-pressed="${kind === device}">${icon(kind === "phone" ? "phone" : "monitor")}${kind === "phone" ? "Handy" : "PC"}</button>`).join("")}
+        </div>
         <button class="action primary" data-edit-hero="${active.id}">${icon("sparkles")}<span>Schrift &amp; Coverart gestalten</span></button>
       </div>
-      <div class="hero-live-stage">
-        <div class="hero-live-canvas">${heroContentHtml(active, { preview: true })}</div>
+      <div class="hero-sims focus-stage" data-view="${device}">
+        <span class="sim-probe" aria-hidden="true"></span>
+        ${heroSimHtml(active, device)}
       </div>
     </div>` : '<p class="hint">Füge zuerst Videos hinzu, um „Im Fokus“ zu gestalten.</p>';
 
@@ -335,14 +417,32 @@ function accessOverview() {
       ${studio.groups.filter(g => g.member_ids.includes(m.id)).map(g => escapeText(g.name)).join(", ") || "Ohne Gruppe"}</span></div></li>`).join("") || "Noch keine weiteren Konten."}</ul>`;
 }
 
+function manageTabBar() {
+  const openBugs = window.vibesSupport?.openBugCount?.() || 0;
+  return `<div class="choices" role="group" aria-label="Verwaltung">${Object.entries(tabs).map(([id, name]) => {
+    const badge = id === "bugs" && openBugs > 0
+      ? `<span class="tab-badge" aria-label="${openBugs} offen">${openBugs}</span>`
+      : "";
+    return `<button data-tab="${id}" aria-pressed="${manageTab === id}">${escapeText(name)}${badge}</button>`;
+  }).join("")}</div>`;
+}
+
 function manage() {
-  const header = choiceBar(tabs, manageTab, "tab", "Verwaltung");
+  const header = manageTabBar();
   if (!studio.ready) return '<p class="hint">Für die neue Verwaltung bitte supabase/studio.sql im Supabase SQL Editor ausführen und die Seite neu laden.</p>';
   if (manageTab === "focus") return header + focusOverview();
   if (manageTab === "layout") return header + layoutOverview();
   if (manageTab === "collections") {
     return header + (window.vibesCollections?.manageHtml?.()
       || '<p class="hint"><code>collections.js</code> wurde nicht geladen. Starte den lokalen Server (<code>node server.mjs</code>) neu und lade die Seite neu.</p>');
+  }
+  if (manageTab === "faq") {
+    return header + (window.vibesSupport?.manageFaqHtml?.()
+      || '<p class="hint"><code>support.js</code> wurde nicht geladen. Starte den lokalen Server (<code>node server.mjs</code>) neu und lade die Seite neu.</p>');
+  }
+  if (manageTab === "bugs") {
+    return header + (window.vibesSupport?.manageBugsHtml?.()
+      || '<p class="hint"><code>support.js</code> wurde nicht geladen. Starte den lokalen Server (<code>node server.mjs</code>) neu und lade die Seite neu.</p>');
   }
   if (manageTab === "access") return header + accessOverview();
   const isTimeline = manageTab === "timeline";
@@ -391,7 +491,7 @@ app.addEventListener("input", event => {
 app.addEventListener("click", event => {
   const control = event.target.closest("button, a");
   if (!control) return;
-  const { time, tab, filter, catfilter, focusSlide, jump, roadPreview } = control.dataset;
+  const { time, tab, filter, catfilter, focusSlide, focusDevice, jump, roadPreview } = control.dataset;
   if (roadPreview) {
     const post = studio.posts.find(p => p.id === roadPreview);
     const src = post?.image_url ? photo(post.image_url) : "";
@@ -407,6 +507,8 @@ app.addEventListener("click", event => {
   if (time) timelineMode = time;
   else if (focusSlide !== undefined) {
     focusPreviewIndex = Number(focusSlide) || 0;
+  } else if (focusDevice) {
+    focusPreviewDevice = simDevice(focusDevice);
   } else if (catfilter) {
     manageCategory = catfilter;
   } else if (tab || filter) {
@@ -418,7 +520,8 @@ app.addEventListener("click", event => {
     manageQuery = "";
   } else return;
   render();
-  const key = time ? "time" : tab ? "tab" : filter ? "filter" : catfilter ? "catfilter" : "focus-slide";
+  const key = time ? "time" : tab ? "tab" : filter ? "filter" : catfilter ? "catfilter"
+    : focusDevice ? "focus-device" : "focus-slide";
   app.querySelector('[aria-pressed="true"][data-' + key + ']')?.focus({preventScroll:true});
 });
 
@@ -551,7 +654,7 @@ function openCategoryEditor(row, { client, applyChange, reassignCategory }) {
       if (!targetSlug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(targetSlug)) {
         throw new Error("Bitte wähle ein gültiges URL-Kürzel (nur Kleinbuchstaben, Zahlen und Bindestriche).");
       }
-      const reserved = ["startseite", "alle", "timeline", "roadmap", "news", "liste", "verwalten", "sammlungen"];
+      const reserved = ["startseite", "alle", "timeline", "roadmap", "news", "liste", "verwalten", "sammlungen", "faq"];
       if (!editing && reserved.includes(targetSlug)) {
         throw new Error("Dieses Kürzel ist für eine Seite der Website reserviert.");
       }

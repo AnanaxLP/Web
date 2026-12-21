@@ -54,6 +54,9 @@ const icons = {
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="m3 3 18 18"/><path d="M10.6 10.6a3 3 0 0 0 4.2 4.2"/><path d="M9.9 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.3M6.6 6.6C4 8.3 2 12 2 12s3.5 7 10 7a10.2 10.2 0 0 0 4.7-1.1"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5L5 20"/>',
+  monitor: '<rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8.5 20.5h7M12 16.5v4"/>',
+  phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.8 18.3h2.4"/>',
+  move: '<path d="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"/>',
   volumeOn: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a9 9 0 0 1 0 14"/>',
   volumeOff: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="m22 9-6 6m0-6 6 6"/>',
@@ -88,7 +91,7 @@ const defaultHomeRows = [
 const coreLabels = {
   startseite: "Startseite", alle: "Alle Videos", vlogs: "Vlogs", gaming: "Gaming",
   sammlungen: "Sammlungen", timeline: "Timeline", liste: "Meine Liste",
-  verwalten: "Verwaltung", news: "News", roadmap: "Roadmap",
+  verwalten: "Verwaltung", news: "News", roadmap: "Roadmap", faq: "FAQ",
 };
 
 let categories = defaultCategories.map(c => ({ ...c }));
@@ -174,30 +177,99 @@ const HERO_POSITIONS = {
   "82% 35%": "Rechts",
 };
 
+// Handy-Layout: Auf Hochformat zählt vor allem die horizontale Position (das 16:9-Bild füllt die Höhe).
+const HERO_MOBILE_POSITIONS = {
+  "50% 25%": "Mitte",
+  "15% 30%": "Links",
+  "32% 30%": "Halb links",
+  "68% 30%": "Halb rechts",
+  "85% 30%": "Rechts",
+};
+const HERO_MOBILE_MODES = {
+  cover: { label: "Vollbild", desc: "Bildfüllend mit eigenem Ausschnitt & Zoom" },
+  framed: { label: "Komplettes 16:9-Bild", desc: "Nichts wird abgeschnitten – ideal bei Text am Rand" },
+};
+const HERO_SCRIMS = { soft: "Dezent", normal: "Normal", strong: "Stark" };
+const HERO_DEFAULT_POS = "76% 24%";
+const HERO_DEFAULT_POS_M = "50% 25%";
+const HERO_ZOOM_MAX = 1.8;
+
 const safeHexColor = color => /^#[0-9a-fA-F]{6}$/.test(color || "") ? color : "#ffce25";
-const safeHeroPosition = pos =>
-  Object.hasOwn(HERO_POSITIONS, pos) || /^\d{1,3}%\s+\d{1,3}%$/.test(pos || "") ? pos : "76% 24%";
+const clampHeroPct = value => Math.min(100, Math.max(0, Math.round(value)));
+// „X% Y%“ mit Werten von 0 bis 100. Alles andere ergibt null, damit nie fremdes CSS ins style-Attribut gelangt.
+function parseHeroPos(pos) {
+  const match = /^(\d{1,3}(?:\.\d{1,2})?)%\s+(\d{1,3}(?:\.\d{1,2})?)%$/.exec(typeof pos === "string" ? pos.trim() : "");
+  return match ? [clampHeroPct(Number(match[1])), clampHeroPct(Number(match[2]))] : null;
+}
+const formatHeroPos = ([x, y]) => `${x}% ${y}%`;
+const safeHeroPosition = (pos, fallback = HERO_DEFAULT_POS) => {
+  const parsed = parseHeroPos(pos);
+  return parsed ? formatHeroPos(parsed) : fallback;
+};
+const safeHeroZoom = value => {
+  const zoom = Number(value);
+  return Number.isFinite(zoom) ? Math.round(Math.min(HERO_ZOOM_MAX, Math.max(1, zoom)) * 100) / 100 : 1;
+};
+// Steuerzeichen würden im JSON mehrfach so lang (\u0001) und haben in Titeln nichts verloren.
+const cleanHeroText = (value, max) =>
+  typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max) : "";
+
+// Rückwärtskompatibel: Alte Einträge ohne Layout-Felder bekommen sichere Standardwerte.
+function normalizeHeroLayout(input) {
+  return {
+    desktopZoom: safeHeroZoom(input.desktopZoom),
+    mobileMode: Object.hasOwn(HERO_MOBILE_MODES, input.mobileMode) ? input.mobileMode : "cover",
+    mobilePos: safeHeroPosition(input.mobilePos, HERO_DEFAULT_POS_M),
+    mobileZoom: safeHeroZoom(input.mobileZoom),
+    mobileScrim: Object.hasOwn(HERO_SCRIMS, input.mobileScrim) ? input.mobileScrim : "normal",
+  };
+}
 
 function normalizeHeroStyle(raw, video = null) {
-  const input = raw && typeof raw === "object" ? raw : {};
+  const input = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const isDemoSchweden = video?.id === "schweden" && !Object.keys(input).length;
   if (isDemoSchweden) {
     return {
       title: "", eyebrow: "", title_style: "classic", size: "md",
       accent_text: "Vlog", accent_preset: "schweden", color: "#ffce25",
+      ...normalizeHeroLayout(input),
     };
   }
   const hasCustom = Object.keys(input).length > 0;
   const fallbackTitleStyle = !hasCustom && (video?.youtube || slide > 0) ? "compact" : "classic";
   return {
-    title: typeof input.title === "string" ? input.title.trim().slice(0, 150) : "",
-    eyebrow: typeof input.eyebrow === "string" ? input.eyebrow.trim().slice(0, 40) : "",
+    title: cleanHeroText(input.title, 150),
+    eyebrow: cleanHeroText(input.eyebrow, 40),
     title_style: Object.hasOwn(HERO_TITLE_STYLES, input.title_style) ? input.title_style : fallbackTitleStyle,
     size: Object.hasOwn(HERO_SIZES, input.size) ? input.size : "md",
-    accent_text: typeof input.accent_text === "string" ? input.accent_text.trim().slice(0, 60) : "",
+    accent_text: cleanHeroText(input.accent_text, 60),
     accent_preset: Object.hasOwn(HERO_ACCENT_PRESETS, input.accent_preset) ? input.accent_preset : "none",
     color: safeHexColor(input.color),
+    ...normalizeHeroLayout(input),
   };
+}
+
+// CSS-Variablen für PC (-d) und Handy (-m). style.css wählt je nach Bildschirmbreite die passenden Werte.
+// Alle Werte stammen aus parseHeroPos/safeHeroZoom und sind reine Zahlen.
+function heroLayoutVarMap(style, desktopPos) {
+  const [dx, dy] = parseHeroPos(desktopPos) || [76, 24];
+  const [mx, my] = parseHeroPos(style.mobilePos) || [50, 25];
+  return {
+    "--hero-x-d": dx + "%", "--hero-y-d": dy + "%", "--hero-zoom-d": String(safeHeroZoom(style.desktopZoom)),
+    "--hero-x-m": mx + "%", "--hero-y-m": my + "%", "--hero-zoom-m": String(safeHeroZoom(style.mobileZoom)),
+  };
+}
+const heroLayoutVars = (style, desktopPos) =>
+  Object.entries(heroLayoutVarMap(style, desktopPos)).map(([name, value]) => `${name}:${value}`).join(";");
+
+// Klassen für den Hero-Container (#hero bzw. die Vorschau): Handy-Modus und Abdunklung.
+const heroSectionClasses = style =>
+  `hero-m-${Object.hasOwn(HERO_MOBILE_MODES, style.mobileMode) ? style.mobileMode : "cover"} ` +
+  `hero-scrim-${Object.hasOwn(HERO_SCRIMS, style.mobileScrim) ? style.mobileScrim : "normal"}`;
+
+function applyHeroSectionClasses(element, style) {
+  for (const mode of Object.keys(HERO_MOBILE_MODES)) element.classList.toggle("hero-m-" + mode, style.mobileMode === mode);
+  for (const scrim of Object.keys(HERO_SCRIMS)) element.classList.toggle("hero-scrim-" + scrim, style.mobileScrim === scrim);
 }
 
 function renderHeroTitleHtml(displayTitle, style) {
@@ -245,14 +317,16 @@ function coverImage(video, attributes = "") {
 }
 
 // Für „Im Fokus“ darf ein separates Coverart gesetzt sein, ohne das Thumbnail zu verändern.
-function heroBackdropImage(video, attributes = "", overrideSrc = null, positionOverride = null) {
+// Position und Zoom kommen als CSS-Variablen ins style-Attribut (PC und Handy getrennt, siehe heroLayoutVars).
+function heroBackdropImage(video, attributes = "", overrideSrc = null, positionOverride = null, styleOverride = null) {
   const custom = overrideSrc || video.heroCover;
   const src = custom ? photo(custom) : photo(video.cover);
   const fallbackTarget = custom ? photo(video.cover)
     : video.cover?.startsWith("https:") && video.youtube ? thumbnail(video.youtube) : "";
   const fallback = fallbackTarget && fallbackTarget !== src ? `data-fallback="${escapeText(fallbackTarget)}"` : "";
   const pos = safeHeroPosition(positionOverride || video.heroPosition);
-  return `<img src="${escapeText(src)}" ${fallback} style="object-position:${pos}" ${attributes} alt="">`;
+  const style = styleOverride || normalizeHeroStyle(video.heroStyle, video);
+  return `<img src="${escapeText(src)}" ${fallback} style="${heroLayoutVars(style, pos)}" ${attributes} alt="">`;
 }
 
 document.addEventListener("error", ({ target }) => {
@@ -281,6 +355,7 @@ function setVideos(rows, preview = false) {
     highlights = demoHighlights;
     latest = demoLatest;
     window.vibesCollections?.setPreview?.();
+    window.vibesSupport?.setPreview?.();
     return;
   }
   milestones = rows.map(row => ({
@@ -364,9 +439,12 @@ function heroContentHtml(video, { preview = false, styleOverride = null, backdro
     `hero-size-${style.size}`,
     style.title_style === "compact" ? "alternate" : "",
   ].filter(Boolean).join(" ");
-  const imgAttrs = preview ? 'class="backdrop"' : 'class="backdrop" fetchpriority="high"';
+  const imgAttrs = `class="backdrop hero-m-${style.mobileMode}"${preview ? "" : ' fetchpriority="high"'}`;
+  // „Komplettes 16:9-Bild“ auf dem Handy: unscharfe Kopie dahinter sorgt für den nahtlosen Kino-Übergang.
+  const ambient = style.mobileMode === "framed"
+    ? heroBackdropImage(video, 'class="backdrop-ambient" aria-hidden="true"', backdropSrc, positionOverride, style) : "";
   return `
-    ${heroBackdropImage(video, imgAttrs, backdropSrc, positionOverride)}
+    ${ambient}${heroBackdropImage(video, imgAttrs, backdropSrc, positionOverride, style)}
     <div class="hero-copy" style="--hero-accent:${style.color}">
       ${style.eyebrow ? `<div class="eyebrow"><span></span>${escapeText(style.eyebrow)}</div>` : ""}
       <h1 class="${classes}">${titleHtml}</h1>
@@ -466,12 +544,15 @@ function homeRowHtml(row) {
 }
 
 function home() {
+  const heroHtml = highlights.length ? hero() : ""; // hero() setzt zuerst den gültigen Slide.
   const featured = highlights.length
-    ? `<section id="hero" aria-label="Highlights" aria-live="polite">${hero()}</section>`
+    ? `<section id="hero" class="${heroSectionClasses(normalizeHeroStyle(highlights[slide].heroStyle, highlights[slide]))}"
+        aria-label="Highlights" aria-live="polite">${heroHtml}</section>`
     : `<section class="no-videos"><h1>Noch keine Videos</h1><p>Für dich ist gerade kein Video verfügbar.</p>
         <a href="#timeline">Zur Timeline ${icon("right")}</a></section>`;
   const rowsHtml = homeRows.map(homeRowHtml).join("");
-  return featured + rowsHtml;
+  const supportHtml = window.vibesSupport?.homeBannerHtml?.() || "";
+  return featured + rowsHtml + supportHtml;
 }
 
 function library(id) {
@@ -479,6 +560,10 @@ function library(id) {
   if (id === "timeline") return timeline();
   if (id === "roadmap") return roadmap();
   if (id === "news") return newsPage();
+  if (id === "faq") {
+    return window.vibesSupport?.faqPageHtml?.()
+      || '<p class="hint"><code>support.js</code> wurde nicht geladen. Starte den lokalen Server (<code>node server.mjs</code>) neu und lade die Seite neu.</p>';
+  }
   if (id === "sammlungen") {
     return window.vibesCollections?.pageHtml?.()
       || '<p class="hint"><code>collections.js</code> wurde nicht geladen. Starte den lokalen Server (<code>node server.mjs</code>) neu und lade die Seite neu.</p>';
@@ -509,7 +594,7 @@ function library(id) {
 }
 
 function group(id) {
-  if (["startseite", "alle", "timeline", "roadmap", "news", "liste", "verwalten", "sammlungen"].includes(id)) {
+  if (["startseite", "alle", "timeline", "roadmap", "news", "liste", "verwalten", "sammlungen", "faq"].includes(id)) {
     return id === "alle" ? "startseite" : id;
   }
   if (id === "vlogs" || id === "gaming") return id;
@@ -568,6 +653,7 @@ function render() {
   app.querySelectorAll(".filters, .library > .choices, .focus-preview-bar .choices").forEach(bar =>
     revealActive(bar, bar.querySelector('[aria-current], [aria-pressed="true"]')));
   if (id === "timeline") window.vibesTimeline?.onRendered?.();
+  window.vibesFitHeroSims?.(app);
   fitHeroTitles(app);
 }
 
@@ -608,6 +694,7 @@ let fitTimer;
 window.addEventListener("resize", () => {
   clearTimeout(fitTimer);
   fitTimer = setTimeout(() => {
+    window.vibesFitHeroSims?.();
     fitHeroTitles();
     revealActive($("header nav"), $("header nav a[aria-current]"));
   }, 120);
@@ -620,8 +707,9 @@ const closeButton = `<button class="round close" aria-label="Schließen" data-cl
 function showPanel(heading, content, { wide = false, sheet = "" } = {}) {
   panel.classList.toggle("wide-panel", Boolean(wide));
   panel.classList.toggle("search-panel", sheet === "search"); // Auf dem Handy: volle Höhe, Suchfeld bleibt oben.
+  panel.classList.toggle("hero-panel", sheet === "hero"); // Fokus-Designer: breiter für PC- und Handy-Vorschau.
   panel.innerHTML = `${closeButton}<h2 id="heading">${escapeText(heading)}</h2>${content}`;
-  panel.showModal();
+  if (!panel.open) panel.showModal();
   panel.scrollTop = 0;
 }
 
@@ -915,20 +1003,35 @@ function selectSlide(index) {
   slide = (index + highlights.length) % highlights.length;
   const area = $("#hero");
   const old = [...area.querySelectorAll(".backdrop")].pop();
+  const oldAmbient = [...area.querySelectorAll(".backdrop-ambient")].pop();
   const { transform } = old ? getComputedStyle(old) : { transform: "none" };
   area.innerHTML = hero();
+  const video = highlights[slide];
+  applyHeroSectionClasses(area, normalizeHeroStyle(video.heroStyle, video));
   fitHeroTitles(area);
   if (!old || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   // Das alte Bild bleibt stehen, bis das neue geladen und eingeblendet ist.
+  // Seine Layout-Variablen (PC/Handy) bleiben im style-Attribut erhalten.
   const fresh = area.querySelector(".backdrop");
   if (!fresh) return;
-  old.style.cssText = `animation: none; transform: ${transform}; object-position: ${old.style.objectPosition || ""}`;
+  const freshAmbient = area.querySelector(".backdrop-ambient");
+  old.style.animation = "none";
+  old.style.transform = transform;
   fresh.style.opacity = 0;
+  if (freshAmbient) freshAmbient.style.opacity = 0;
   area.prepend(old);
+  if (oldAmbient) area.prepend(oldAmbient);
   fresh.decode().catch(() => {}).then(() => {
     fresh.style.opacity = "";
+    if (freshAmbient) {
+      freshAmbient.style.opacity = "";
+      freshAmbient.animate({ opacity: [0, 1] }, { duration: 800, easing: "ease" });
+    }
     return fresh.animate({ opacity: [0, 1] }, { duration: 800, easing: "ease" }).finished;
-  }).catch(() => {}).then(() => old.remove());
+  }).catch(() => {}).then(() => {
+    old.remove();
+    oldAmbient?.remove();
+  });
 }
 
 let swipe;

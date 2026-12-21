@@ -60,6 +60,7 @@ Nach [supabase/studio.sql](supabase/studio.sql) zusätzlich [supabase/editor.sql
 - **Im Fokus**: Wähle aus, welche Videos im großen Startbild erscheinen, ändere ihre Reihenfolge, passe Schriftart, Größe, Akzentfarbe und einzelne Wörter (z. B. „Vlog“ im Schweden-Vlog-Stil oder weitere Presets) mit Live-Vorschau an und hinterlege ein eigenes **Fokus-Coverart**, ohne das normale Video-Thumbnail zu verändern.
 - **Kategorien & Zeilen**: Bestimme per Hoch/Runter-Pfeilen, in welcher Zeile *Gaming*, *Vlogs*, *Neu hinzugefügt*, *Sammlungen*, einzelne Kategorien oder *News* stehen, blende Zeilen ein/aus und erstelle, benenne um oder lösche eigene Kategorien.
 - **Sammlungen** ([supabase/collections.sql](supabase/collections.sql)): Fasse Serien und Projekte (z. B. *ClassCraft 2*) mit eigenem Coverart, Banner, Beschreibung, Badge, Folgen-Reihenfolge und Tags zusammen. Ein Klick öffnet eine Netflix-artige Serien-Vorschau mit direktem Start der einzelnen Folgen. Freunde erhalten eine Sammlung erst, wenn mindestens eine veröffentlichte Folge für sie sichtbar ist. Das prüft die Datenbank.
+- **FAQs & Bugreports** ([supabase/support.sql](supabase/support.sql)): Nach `studio.sql` im SQL Editor ausführen (wiederholbar). Nutzer erreichen häufige Fragen über `#faq`, die Support-Leiste am Ende der Startseite, den Footer oder das Profil-Menü und können über **Bug melden** Fehler einreichen sowie unter **Meine Meldungen** den Bearbeitungsstand und Admin-Rückmeldungen einsehen. Admins pflegen Fragen (Text, Kategorie, Reihenfolge, Sichtbarkeit) und das Bugreport-Postfach (Status `Offen` / `In Arbeit` / `Erledigt`, Rückmeldung, Löschen) direkt unter **Verwaltung → FAQ / Bugreports**.
 
 ### Timeline, Roadmap und News
 
@@ -78,7 +79,7 @@ Nach [supabase/studio.sql](supabase/studio.sql) zusätzlich [supabase/editor.sql
 2. Unter **SQL Editor → New query** den gesamten Inhalt von [supabase/edit-videos.sql](supabase/edit-videos.sql) einfügen und mit **Run** ausführen. Supabase kann vor „destructive operations“ warnen, weil das Skript seine eigenen Regeln ersetzt. Videos, Konten, Freigaben und Merklisten bleiben unverändert. Das Skript lässt sich gefahrlos wiederholen.
 3. Unter **Storage** prüfen, ob der Bucket `video-thumbnails` vorhanden und nicht als **Public** markiert ist. Von Hand ist dort nichts anzulegen.
 4. [supabase/studio.sql](supabase/studio.sql) im SQL Editor ausführen.
-5. Für den erweiterten Website-Editor zusätzlich [supabase/editor.sql](supabase/editor.sql) und für Sammlungen [supabase/collections.sql](supabase/collections.sql) ausführen. Die Seite neu laden.
+5. Für den erweiterten Website-Editor zusätzlich [supabase/editor.sql](supabase/editor.sql), für Sammlungen [supabase/collections.sql](supabase/collections.sql) und für FAQs sowie das interne Bugreport-System [supabase/support.sql](supabase/support.sql) ausführen. Die Seite neu laden.
 
 ### Rechte und Grenzen
 

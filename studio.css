@@ -277,7 +277,7 @@ nav [data-icon="bookmark"] { display: none }
 .choices.compact { margin: 0 }
 .choices.compact button { padding: 7px 12px; font-size: 13px }
 
-/* Live Hero Preview im Fokus-Tab & im Fokus-Designer */
+/* Live-Vorschau „Im Fokus“ im Fokus-Tab & im Fokus-Designer */
 .focus-preview-card {
   background: #131419; border: 1px solid #ffffff1a; border-radius: 18px; padding: 16px; margin-bottom: 26px;
 }
@@ -285,43 +285,318 @@ nav [data-icon="bookmark"] { display: none }
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px;
 }
 .focus-preview-bar .action { font-size: 14px; min-height: 40px; padding: 0 15px }
-.hero-live-stage {
-  border-radius: 14px; overflow: hidden; border: 1px solid #ffffff1c; background: var(--bg);
+.focus-thumb img { object-position: var(--hero-x-d, 76%) var(--hero-y-d, 24%) }
+
+/* Umschalter PC / Handy / Beide */
+.seg {
+  display: inline-flex; align-items: center; gap: 2px; padding: 3px; flex-shrink: 0;
+  border-radius: 999px; background: #0c0d11; border: 1px solid #ffffff1f;
+}
+.seg button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 14px; border-radius: 999px;
+  font-size: 13px; font-weight: 660; color: #cfd0d8; white-space: nowrap; transition: background-color .15s, color .15s;
+}
+.seg button svg { width: 16px; height: 16px; stroke-width: 2 }
+.seg button[aria-pressed="true"] { background: var(--yellow); color: #111114 }
+@media (hover: hover) {
+  .seg button:hover:not([aria-pressed="true"]) { background: #23252d; color: white }
+}
+.seg .seg-both { display: none }
+@media (min-width: 900px) {
+  .seg .seg-both { display: inline-flex }
+}
+
+/* Simulierte Bildschirme. fitHeroSims() setzt --s (Skalierung) passend zu --sim-max-h. */
+.hero-sims {
+  --sim-max-h: clamp(220px, 58vh, 560px);
+  position: relative; display: flex; justify-content: center; align-items: flex-start; gap: 22px; min-width: 0;
+}
+.sim-probe { position: absolute; top: 0; left: 0; width: 0; height: var(--sim-max-h); visibility: hidden; pointer-events: none }
+.sim-slot {
+  --s: .3;
+  display: grid; justify-items: center; align-content: start; gap: 9px; min-width: 0;
+  -webkit-user-select: none; user-select: none;
+}
+.sim-slot-desktop { --vpw: 1440px; --vph: 810px }
+.sim-slot-phone { --vpw: 375px; --vph: 700px }
+.sim-device {
+  position: relative; background: #050608;
+  box-shadow: 0 0 0 1px #ffffff24, 0 20px 44px #000a; transition: box-shadow .18s;
+}
+.sim-slot-desktop .sim-device { padding: 6px; border-radius: 12px }
+.sim-slot-phone .sim-device { padding: 22px 7px 9px; border-radius: 30px }
+.sim-slot-phone .sim-device::before {
+  content: ""; position: absolute; top: 7px; left: 50%; width: 28%; height: 9px; transform: translateX(-50%);
+  border-radius: 9px; background: #1c1d23;
+}
+.sim-slot.is-target .sim-device { box-shadow: 0 0 0 2px var(--yellow), 0 0 0 6px #ffce2526, 0 20px 44px #000a }
+.sim-screen {
+  position: relative; overflow: hidden; background: var(--bg);
+  width: calc(var(--vpw) * var(--s)); height: calc(var(--vph) * var(--s));
+}
+.sim-slot-desktop .sim-screen { border-radius: 7px }
+.sim-slot-phone .sim-screen { border-radius: 4px 4px 22px 22px }
+.sim-slot.can-pan .sim-screen { cursor: grab; touch-action: none }
+.sim-slot.is-panning .sim-screen { cursor: grabbing }
+.sim-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 640; color: var(--muted); white-space: nowrap }
+.sim-label svg { width: 15px; height: 15px }
+.sim-label em { display: none; font-style: normal; color: var(--yellow) }
+.sim-label em::before { content: "· " }
+.sim-slot.is-target .sim-label { color: #f1f1f5 }
+.sim-slot.is-target .sim-label em { display: inline }
+
+/* Inhalt der Simulation: spiegelt style.css (Startbild) in festen Pixeln. --vw = 1 % der simulierten Breite.
+   Änderungen am echten Startbild (style.css, #hero / .hero-copy) bitte hier mitziehen. */
+.sim-viewport {
+  position: absolute; left: 0; top: 0; overflow: hidden;
+  width: var(--vpw); height: var(--vph); transform: scale(var(--s)); transform-origin: 0 0;
+  background: var(--bg); color: white; font: 500 16px/1.5 Inter, system-ui, sans-serif; text-align: left;
+  pointer-events: none;
+}
+.sim-desktop { --vw: 14.4px; --sim-header: clamp(76px, calc(6.3 * var(--vw)), 106px); --sim-gutter: clamp(24px, calc(5 * var(--vw)), 130px) }
+.sim-phone { --vw: 3.75px; --sim-header: 100px; --sim-gutter: calc(5 * var(--vw)) }
+
+.sim-header {
+  position: absolute; z-index: 3; top: 0; left: 0; right: 0; display: flex; align-items: center;
+  height: var(--sim-header); padding: 0 var(--sim-gutter); background: linear-gradient(#06070ab8, transparent);
+}
+.sim-brand {
+  display: flex; align-items: center; gap: .45em; font-weight: 820; letter-spacing: -.055em; line-height: 1.18;
+  font-size: clamp(21px, calc(1.7 * var(--vw)), 31px);
+}
+.sim-brand img { width: 1.12em }
+.sim-nav {
+  display: flex; align-items: center; white-space: nowrap; color: #e2e1df; font-weight: 540;
+  margin-left: clamp(20px, calc(3 * var(--vw)), 72px); gap: clamp(14px, calc(1.8 * var(--vw)), 38px);
+  font-size: clamp(14px, calc(1.04 * var(--vw)), 18px);
+}
+.sim-nav span, .sim-nav b { position: relative; padding: 10px 0 }
+.sim-nav b { color: white; font-weight: 710 }
+.sim-nav b::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--yellow); border-radius: 2px }
+.sim-tools { display: flex; align-items: center; margin-left: auto; gap: clamp(10px, calc(1.3 * var(--vw)), 24px) }
+.sim-tools svg { width: 24px; height: 24px }
+.sim-avatar {
+  width: clamp(36px, calc(2.8 * var(--vw)), 48px); height: clamp(36px, calc(2.8 * var(--vw)), 48px);
+  border-radius: 50%; border: 1px solid #ffffff80; background: #472925 url("assets/leipzig.webp") 79% 49% / 290% auto;
+}
+.sim-phone .sim-header {
+  flex-wrap: wrap; align-content: center; row-gap: 4px; background: linear-gradient(#090a0ee6, #090a0e44);
+}
+.sim-phone .sim-brand { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 18px }
+.sim-phone .sim-tools { gap: 0; padding-left: 4px; flex-shrink: 0 }
+.sim-phone .sim-tools svg { width: 21px; height: 21px; margin: 9.5px }
+.sim-phone .sim-avatar { width: 30px; height: 30px; margin-left: 5px }
+.sim-phone .sim-nav {
+  order: 3; overflow: hidden; gap: 8px; font-size: 14px;
+  width: calc(100% + 2 * var(--sim-gutter)); margin: 0 calc(-1 * var(--sim-gutter)); padding: 4px var(--sim-gutter);
+}
+.sim-phone .sim-nav span, .sim-phone .sim-nav b {
+  display: inline-flex; align-items: center; min-height: 34px; padding: 0 14px; flex-shrink: 0;
+  border-radius: 999px; border: 1px solid #ffffff1f; background: #16171ccc; color: #ececf1; font-weight: 600;
+}
+.sim-phone .sim-nav b { background: var(--yellow); border-color: var(--yellow); color: #111114; font-weight: 720 }
+.sim-phone .sim-nav b::after { display: none }
+
+.sim-hero { position: relative; isolation: isolate; overflow: hidden; display: flex }
+.sim-hero::after { content: ""; position: absolute; inset: 0; z-index: -1 }
+.sim-viewport .backdrop { animation: none }
+.sim-viewport .hero-copy { min-width: 0 }
+.sim-viewport .hero-copy p { color: #e3e3e4; font-weight: 440 }
+
+/* PC (≥ 901 px, hier 1440 × 810) */
+.sim-desktop .sim-hero {
+  min-height: clamp(526px, calc(43.5 * var(--vw)), 890px); align-items: center;
+  padding: var(--sim-header) var(--sim-gutter) calc(3 * var(--vw));
+}
+.sim-desktop .sim-hero::after {
+  background:
+    linear-gradient(0deg, var(--bg) 0%, #0b0c0fe0 7%, #0b0c0f8c 16%, #0b0c0f38 27%, transparent 38%),
+    linear-gradient(90deg, #07080bf2 0%, #07080bd9 16%, #07080b99 31%, #07080b47 45%, transparent 60%),
+    linear-gradient(180deg, #07080ba6 0%, #07080b4d 10%, transparent 20%),
+    radial-gradient(ellipse 75% 95% at 66% 42%, transparent 55%, #07080b80 100%);
+}
+.sim-desktop .backdrop { filter: contrast(1.07) saturate(1.1) }
+.sim-desktop .hero-copy { position: static; width: auto; font-size: clamp(16px, calc(1.23 * var(--vw)), 23px) }
+.sim-desktop .eyebrow { font-size: .78em; gap: 12px }
+.sim-desktop .hero-copy h1 { font-size: clamp(58px, calc(6 * var(--vw)), 130px); margin: .14em 0 .32em -.048em; max-width: 13em }
+.sim-desktop .hero-copy h1.alternate, .sim-desktop .hero-copy h1.hero-style-compact {
+  font-size: clamp(46px, calc(4.5 * var(--vw)), 96px); max-width: 11em;
+}
+.sim-desktop .hero-copy h1.hero-style-script { font-size: clamp(64px, calc(6.8 * var(--vw)), 144px) }
+.sim-desktop .hero-copy h1.hero-style-poster { font-size: clamp(46px, calc(4.9 * var(--vw)), 108px) }
+.sim-desktop .hero-copy h1.hero-style-editorial { font-size: clamp(50px, calc(5.2 * var(--vw)), 114px) }
+.sim-desktop .hero-copy h1.hero-style-gaming { font-size: clamp(48px, calc(5.1 * var(--vw)), 112px) }
+.sim-desktop .hero-copy h1.hero-style-minimal { font-size: clamp(48px, calc(5 * var(--vw)), 108px) }
+.sim-desktop .hero-copy h1.hero-size-sm { font-size: clamp(36px, calc(3.6 * var(--vw)), 76px) }
+.sim-desktop .hero-copy h1.hero-size-lg { font-size: clamp(64px, calc(6.8 * var(--vw)), 146px) }
+.sim-desktop .hero-copy h1.hero-size-xl { font-size: clamp(72px, calc(7.6 * var(--vw)), 164px) }
+.sim-desktop .hero-copy h1.alternate { text-shadow: 0 2px 40px #0007; text-wrap: balance }
+.sim-desktop .hero-copy p { margin: 1.12em 0 1.65em; max-width: 26.5em; line-height: 1.55 }
+.sim-desktop .hero-copy .action {
+  flex: none; width: fit-content; min-width: 0; min-height: 3.25em; padding: 0 1.6em; white-space: normal;
+  font-size: clamp(15px, calc(1.1 * var(--vw)), 21px);
+}
+
+/* Handy (≤ 680 px, hier 375 × 812, sichtbar die oberen 700 px) */
+.sim-phone .sim-hero {
+  min-height: 642px; align-items: flex-end;
+  padding: clamp(244px, calc(66 * var(--vw)), 340px) var(--sim-gutter) 70px;
+}
+.sim-phone .backdrop {
+  --hero-x: var(--hero-x-m, 50%); --hero-y: var(--hero-y-m, 25%); --hero-zoom: var(--hero-zoom-m, 1); --hero-box: .76;
+  filter: none;
+}
+.sim-phone .sim-hero::after { background:
+  linear-gradient(0deg, var(--bg) 25%, #0b0c0ff0 32%, #0b0c0e96 47%, transparent 65%),
+  linear-gradient(180deg, #0b0c0fa6 4%, transparent 32%); }
+.sim-phone .sim-hero.hero-scrim-soft::after { background:
+  linear-gradient(0deg, var(--bg) 22%, #0b0c0fe6 29%, #0b0c0e6e 42%, transparent 56%),
+  linear-gradient(180deg, #0b0c0f80 3%, transparent 24%); }
+.sim-phone .sim-hero.hero-scrim-strong::after { background:
+  linear-gradient(0deg, var(--bg) 26%, #0b0c0ff5 34%, #0b0c0ec2 46%, #0b0c0e5c 58%, transparent 70%),
+  linear-gradient(180deg, #0b0c0fb3 4%, transparent 32%),
+  linear-gradient(#0b0c0f24, #0b0c0f24); }
+.sim-phone .sim-hero.hero-m-framed { padding-top: calc(var(--sim-header) + 60 * var(--vw)) }
+.sim-phone .backdrop.hero-m-framed {
+  top: var(--sim-header); left: 0; width: 100%; height: calc(56.25 * var(--vw)); object-position: 50% 50%;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 3%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 3%, #000 90%, transparent 100%);
+}
+.sim-phone .backdrop-ambient {
+  display: block; position: absolute; z-index: -1; left: 0; top: 0; width: 100%;
+  height: calc(var(--sim-header) + 76 * var(--vw)); object-fit: cover; object-position: 50% 50%;
+  filter: blur(24px) saturate(1.3) brightness(.56); transform: scale(1.2);
+  -webkit-mask-image: linear-gradient(180deg, #000 48%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 48%, transparent 100%);
+}
+.sim-phone .sim-hero.hero-scrim-soft .backdrop-ambient { filter: blur(24px) saturate(1.35) brightness(.72) }
+.sim-phone .sim-hero.hero-scrim-strong .backdrop-ambient { filter: blur(24px) saturate(1.2) brightness(.4) }
+.sim-phone .sim-hero.hero-m-framed::after { background:
+  linear-gradient(180deg, transparent calc(var(--sim-header) + 54 * var(--vw)),
+    #0b0c0f99 calc(var(--sim-header) + 62 * var(--vw)), var(--bg) calc(var(--sim-header) + 76 * var(--vw))),
+  linear-gradient(180deg, #0b0c0f73 0, transparent var(--sim-header)); }
+.sim-phone .hero-copy { width: 100%; font-size: 15px }
+.sim-phone .eyebrow { font-size: 10px; gap: 8px }
+.sim-phone .hero-copy h1 { font-size: calc(11.2 * var(--vw)); margin: .13em 0 .4em -.048em; max-width: 100% }
+.sim-phone .hero-copy h1.alternate, .sim-phone .hero-copy h1.hero-style-compact { font-size: calc(8.8 * var(--vw)); max-width: 100% }
+.sim-phone .hero-copy h1.hero-style-script { font-size: calc(13.4 * var(--vw)) }
+.sim-phone .hero-copy h1.hero-style-poster { font-size: calc(9.6 * var(--vw)) }
+.sim-phone .hero-copy h1.hero-style-editorial { font-size: calc(10.4 * var(--vw)) }
+.sim-phone .hero-copy h1.hero-style-gaming { font-size: calc(10 * var(--vw)) }
+.sim-phone .hero-copy h1.hero-style-minimal { font-size: calc(10.4 * var(--vw)) }
+.sim-phone .hero-copy h1.hero-size-sm { font-size: calc(8.6 * var(--vw)) }
+.sim-phone .hero-copy h1.hero-size-lg { font-size: calc(12.4 * var(--vw)) }
+.sim-phone .hero-copy h1.hero-size-xl { font-size: calc(13.6 * var(--vw)) }
+.sim-phone .hero-copy h1.alternate { text-shadow: 0 2px 38px #0008; text-wrap: wrap }
+.sim-phone .hero-copy p { margin: .9em 0 1.2em; max-width: 30em; line-height: 1.48 }
+.sim-phone .hero-copy .action {
+  flex: 1 1 0; min-width: 0; min-height: 46px; padding: 0 12px; font-size: 15px; white-space: nowrap; text-align: center;
+}
+
+/* Slider-Punkte und erste Videoreihe */
+.sim-slider { position: absolute; bottom: 10%; right: var(--sim-gutter); display: flex; align-items: center; gap: 16px }
+.sim-round {
+  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  background: #0c0c0e60; border: 1px solid #ffffff63;
+}
+.sim-round svg { width: 20px; height: 20px }
+.sim-dots { display: flex; align-items: center }
+.sim-dots span { display: grid; place-items: center; padding: 0 4px; height: 40px }
+.sim-dots span::before { content: ""; height: 7px; width: 7px; background: #ffffff80; border-radius: 6px }
+.sim-dots span.on::before { width: 24px; background: var(--yellow) }
+.sim-phone .sim-slider { bottom: 12px; left: 50%; right: auto; transform: translateX(-50%); gap: 4px }
+.sim-phone .sim-round { width: 44px; height: 44px; border: none; background: transparent }
+.sim-phone .sim-dots span { min-width: 22px; height: 44px }
+.sim-phone .sim-dots span::before { width: 6px; height: 6px }
+.sim-phone .sim-dots span.on::before { width: 24px }
+/* Hintergrund verdeckt die Kantenglättung der skalierten Hero-Unterkante (sonst feine Linie) */
+.sim-shelf { position: relative; padding: 0 var(--sim-gutter); margin-top: calc(-.5 * var(--vw)); background: var(--bg) }
+.sim-shelf strong {
+  display: block; font-weight: 730; letter-spacing: -.035em; line-height: 1.18;
+  font-size: clamp(23px, calc(1.85 * var(--vw)), 34px); margin-bottom: clamp(15px, calc(1.25 * var(--vw)), 28px);
+}
+.sim-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(14px, calc(1.35 * var(--vw)), 32px) }
+.sim-cards i {
+  display: block; width: auto; height: auto; padding-top: 56.25%; opacity: 1;
+  border-radius: 8px; background: linear-gradient(135deg, #24262e, #15161b);
+}
+.sim-phone .sim-shelf strong { font-size: 21px; margin-bottom: 15px }
+.sim-phone .sim-cards { display: flex; gap: 12px; overflow: hidden }
+.sim-phone .sim-cards i { flex: 0 0 60%; padding-top: 33.75% }
+
+/* Fokus-Designer: Vorschau oben, darunter Layout & Schrift */
+@media (min-width: 681px) {
+  #panel.hero-panel { width: min(96%, 1180px) }
+}
+.hero-designer {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px;
+  border-radius: 16px; background: #111217; border: 1px solid #ffffff1a;
+}
+.hero-designer .hero-sims { --sim-max-h: clamp(190px, 40vh, 400px); padding-top: 2px }
+.hero-view-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px }
+.hero-view-hint { font-size: 12.5px; color: var(--muted) }
+@media (max-width: 899px) {
+  .hero-designer[data-view="both"] .hero-sims { flex-direction: column; align-items: center }
 }
 @media (min-width: 720px) and (min-height: 740px) {
-  #hero-form .hero-live-stage {
+  #hero-form .hero-designer {
     position: sticky; top: 0; z-index: 3;
-    box-shadow: 0 16px 40px #0a0b0fe8;
+    box-shadow: 0 0 0 8px #18191e, 0 16px 34px #0a0b0fe8;
   }
-  #hero-form .hero-live-canvas { aspect-ratio: 16/6.6; min-height: 205px }
 }
-.hero-live-canvas {
-  container-type: inline-size;
-  isolation: isolate; position: relative; aspect-ratio: 16/8.2; min-height: 230px;
-  padding: clamp(18px, 4cqi, 40px); display: flex; align-items: center; overflow: hidden;
+
+.layout-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  margin-top: 16px; padding-top: 14px; border-top: 1px solid #ffffff14;
 }
-.hero-live-canvas::after {
-  content: ""; position: absolute; inset: 0; z-index: -1;
-  background:
-    linear-gradient(0deg, var(--bg) 0%, #0b0c0fd0 10%, transparent 40%),
-    linear-gradient(90deg, #07080bf2 0%, #07080bd4 24%, #07080b80 46%, transparent 74%);
+.layout-tip { font-size: 12.5px; color: var(--muted) }
+.mode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px }
+.mode-card {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; row-gap: 2px; align-items: center;
+  padding: 11px 12px; border-radius: 12px; text-align: left; background: #111218; border: 1px solid #ffffff20;
+  transition: border-color .16s, background-color .16s;
 }
-.hero-live-canvas .backdrop {
-  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; animation: none;
+@media (hover: hover) {
+  .mode-card:hover { border-color: #ffffff52; background: #191b23 }
 }
-.hero-live-canvas .hero-copy { font-size: clamp(11px, 1.55cqi, 16px); max-width: 78% }
-.hero-live-canvas .eyebrow { font-size: .78em; gap: 8px }
-.hero-live-canvas .hero-copy h1 { font-size: clamp(24px, 6.2cqi, 64px); margin: .14em 0 .28em; max-width: none }
-.hero-live-canvas .hero-copy h1.hero-style-compact { font-size: clamp(22px, 5cqi, 52px) }
-.hero-live-canvas .hero-copy h1.hero-style-script { font-size: clamp(28px, 7cqi, 74px) }
-.hero-live-canvas .hero-copy h1.hero-style-poster { font-size: clamp(20px, 5.1cqi, 54px) }
-.hero-live-canvas .hero-copy h1.hero-style-editorial { font-size: clamp(22px, 5.4cqi, 58px) }
-.hero-live-canvas .hero-copy h1.hero-style-gaming { font-size: clamp(22px, 5.3cqi, 56px) }
-.hero-live-canvas .hero-copy h1.hero-size-sm { font-size: clamp(18px, 4.1cqi, 42px) }
-.hero-live-canvas .hero-copy h1.hero-size-lg { font-size: clamp(28px, 7.2cqi, 74px) }
-.hero-live-canvas .hero-copy h1.hero-size-xl { font-size: clamp(32px, 8cqi, 84px) }
-.hero-live-canvas .hero-copy p { margin: .7em 0 1em; -webkit-line-clamp: 2; max-width: 34em }
-.hero-live-canvas .action { min-height: 2.6em; padding: 0 1.2em; font-size: .92em; pointer-events: none }
+.mode-card[aria-pressed="true"] { border-color: var(--yellow); background: #ffce2514; box-shadow: 0 0 0 1px #ffce2550 }
+.mode-card strong { font-size: 13.5px; font-weight: 700; color: #f4f4f8 }
+.mode-card small { grid-column: 2; margin: 0; font-size: 11.5px; line-height: 1.35; color: var(--muted) }
+.mode-icon {
+  grid-row: 1 / 3; position: relative; overflow: hidden; width: 28px; height: 48px;
+  border-radius: 7px; border: 2px solid #c9cad3; background: #0b0c0f;
+}
+.mode-icon i { position: absolute; left: 0; right: 0; width: auto; height: auto; border-radius: 0; opacity: 1 }
+.mode-cover i { top: 0; bottom: 0; background: linear-gradient(160deg, #67d4ff, #5a3fc0 58%, #0b0c0f) }
+.mode-framed i { top: 9px; height: 14px; background: linear-gradient(135deg, var(--yellow), #ff6b7a) }
+.range-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 18px; margin-top: 12px }
+#hero-form .range-field { display: grid; gap: 4px; font-size: 13px; font-weight: 640; color: #c7c9d4 }
+.range-field > span { display: flex; justify-content: space-between; gap: 8px }
+.range-field output { color: white; font-weight: 720; font-variant-numeric: tabular-nums }
+#hero-form input[type="range"] {
+  --fill: 50%;
+  -webkit-appearance: none; appearance: none; width: 100%; height: 28px; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: transparent; cursor: pointer;
+}
+#hero-form input[type="range"]:focus { outline: none }
+#hero-form input[type="range"]:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; border-radius: 6px }
+#hero-form input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 6px; background: linear-gradient(90deg, var(--yellow) var(--fill), #2b2d36 var(--fill));
+}
+#hero-form input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 20px; height: 20px; margin-top: -7px;
+  border-radius: 50%; background: white; border: 3px solid var(--yellow); box-shadow: 0 2px 8px #0009;
+}
+#hero-form input[type="range"]::-moz-range-track { height: 6px; border-radius: 6px; background: #2b2d36 }
+#hero-form input[type="range"]::-moz-range-progress { height: 6px; border-radius: 6px; background: var(--yellow) }
+#hero-form input[type="range"]::-moz-range-thumb {
+  width: 14px; height: 14px; border-radius: 50%; background: white; border: 3px solid var(--yellow);
+}
+.layout-note {
+  margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.5;
+  background: #ffce2510; border: 1px solid #ffce2533; color: #ece6c9;
+}
+.layout-actions { margin-top: 14px }
 
 /* Fokus-Designer Formular */
 .featured-toggle { background: #14151c }
@@ -501,7 +776,10 @@ nav [data-icon="bookmark"] { display: none }
   .layout-info .rank-pill { margin-top: 2px }
   .rank-pill { padding: 4px 8px; font-size: 11px }
   .tag-list .tag { min-height: 44px }
-  .hero-live-canvas { min-height: 175px }
+  .hero-sims.focus-stage { --sim-max-h: clamp(200px, 56vh, 460px) }
+  .hero-view-hint { display: none }
+  .seg button { min-height: 38px }
+  .range-grid { grid-template-columns: minmax(0, 1fr); gap: 6px }
   .focus-preview-card { padding: 12px; border-radius: 16px }
   .focus-preview-bar .choices {
     flex: 0 0 auto;
@@ -535,14 +813,20 @@ nav [data-icon="bookmark"] { display: none }
     background: linear-gradient(#18191e00, #18191e 22%);
   }
 }
+@media (max-width: 480px) {
+  .mode-grid { grid-template-columns: minmax(0, 1fr) }
+}
 /* Live-Vorschau bleibt beim Gestalten auf dem Handy oben sichtbar */
 @media (max-width: 719px) and (min-height: 600px) {
-  #hero-form .hero-live-stage {
+  #hero-form .hero-designer {
     position: sticky;
     top: -20px; /* gleicht das obere Sheet-Polster aus, Rest deckt der Schatten */
     z-index: 5;
     margin-top: -4px;
+    padding: 10px;
     box-shadow: 0 0 0 8px #18191e, 0 18px 26px #18191ef0;
   }
-  #hero-form .hero-live-canvas { aspect-ratio: 16/8.6; min-height: 160px }
+  .hero-designer .hero-sims { --sim-max-h: clamp(170px, 36vh, 310px) }
+  .hero-designer .sim-slot { gap: 6px }
+  .hero-designer .sim-label { font-size: 11px }
 }
