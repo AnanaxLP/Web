@@ -294,7 +294,7 @@ function setVideos(rows, preview = false) {
     featuredOrder: Number(row.featured_order) || 0,
     title: row.title, description: row.description || "", project: row.project || "vlogs",
     date: row.release_date || row.created_at?.slice(0, 10) || "", event: row.event_date,
-    release: row.release_date, tags: row.tag_ids || [], planned: !row.youtube_id, duration: "YouTube"
+    release: row.release_date, createdAt: row.created_at || "", tags: row.tag_ids || [], planned: !row.youtube_id, duration: "YouTube"
   }));
   catalog = milestones.filter(video => !video.planned);
   const pinned = catalog.filter(video => video.featured)
@@ -561,11 +561,65 @@ function render() {
   updateNewsIndicator(id);
   app.innerHTML = id === "startseite" ? home() :
     `<section class="library"><h1>${escapeText(labels[id] || id)}</h1>${library(id)}</section>`;
+  const nav = $("header nav");
+  const current = nav?.querySelector("a[aria-current]");
+  if (current) revealActive(nav, current);
+  else if (nav) nav.scrollLeft = 0; // Seiten ohne eigenen Menüpunkt (z. B. News) beginnen links.
+  app.querySelectorAll(".filters, .library > .choices, .focus-preview-bar .choices").forEach(bar =>
+    revealActive(bar, bar.querySelector('[aria-current], [aria-pressed="true"]')));
+  if (id === "timeline") window.vibesTimeline?.onRendered?.();
+  fitHeroTitles(app);
 }
 
+// Wischbare Leisten (Navigation, Filter, Editor-Tabs): den aktiven Eintrag mittig einblenden.
+function revealActive(bar, active) {
+  if (!bar || !active || bar.scrollWidth <= bar.clientWidth + 1) return;
+  const box = bar.getBoundingClientRect();
+  const item = active.getBoundingClientRect();
+  bar.scrollLeft += item.left - box.left - (box.width - item.width) / 2;
+}
+
+// Große Fokus-Titel sollen nicht mitten im Wort umbrechen (z. B. „Kupferrüstung“ im Gaming-Preset).
+// Ist ein einzelnes Wort breiter als die Zeile, wird die Schrift schrittweise verkleinert.
+function fitHeroTitles(root = document) {
+  root.querySelectorAll(".hero-copy h1").forEach(title => {
+    title.style.fontSize = "";
+    if (!title.clientWidth) return;
+    title.classList.add("fitting");
+    const base = parseFloat(getComputedStyle(title).fontSize) || 0;
+    const min = Math.max(18, base * 0.5);
+    let size = base;
+    let previous = Infinity;
+    for (let step = 0; step < 14 && size > min && title.scrollWidth > title.clientWidth + 2; step++) {
+      const ratio = title.scrollWidth / title.clientWidth;
+      if (ratio > previous - 0.001) { // Hilft Verkleinern nicht (z. B. Breite in em), bleibt die Originalgröße.
+        title.style.fontSize = "";
+        break;
+      }
+      previous = ratio;
+      size = Math.max(min, size * 0.93);
+      title.style.fontSize = size.toFixed(1) + "px";
+    }
+    title.classList.remove("fitting");
+  });
+}
+window.vibesFitHeroTitles = fitHeroTitles;
+let fitTimer;
+window.addEventListener("resize", () => {
+  clearTimeout(fitTimer);
+  fitTimer = setTimeout(() => {
+    fitHeroTitles();
+    revealActive($("header nav"), $("header nav a[aria-current]"));
+  }, 120);
+});
+// Webfonts (Inter, Caveat) ändern die Wortbreiten: nach dem Laden erneut prüfen.
+document.fonts?.ready?.then(() => fitHeroTitles());
+document.fonts?.addEventListener?.("loadingdone", () => fitHeroTitles());
+
 const closeButton = `<button class="round close" aria-label="Schließen" data-close>${icon("close")}</button>`;
-function showPanel(heading, content, { wide = false } = {}) {
+function showPanel(heading, content, { wide = false, sheet = "" } = {}) {
   panel.classList.toggle("wide-panel", Boolean(wide));
+  panel.classList.toggle("search-panel", sheet === "search"); // Auf dem Handy: volle Höhe, Suchfeld bleibt oben.
   panel.innerHTML = `${closeButton}<h2 id="heading">${escapeText(heading)}</h2>${content}`;
   panel.showModal();
   panel.scrollTop = 0;
@@ -585,7 +639,7 @@ function findVideos(query, source = catalog) {
 function search() {
   showPanel("Suche", `<label class="field">${icon("search")}<input type="search" autofocus
       aria-label="Videos suchen" placeholder="Titel, Serie, Sammlung oder Folge suchen …"></label>
-    <p id="count" aria-live="polite"></p><div id="collection-results"></div><div id="results"></div>`);
+    <p id="count" aria-live="polite"></p><div id="collection-results"></div><div id="results"></div>`, { sheet: "search" });
   const input = $("#panel input");
   function update() {
     const results = findVideos(input.value);
@@ -863,6 +917,7 @@ function selectSlide(index) {
   const old = [...area.querySelectorAll(".backdrop")].pop();
   const { transform } = old ? getComputedStyle(old) : { transform: "none" };
   area.innerHTML = hero();
+  fitHeroTitles(area);
   if (!old || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   // Das alte Bild bleibt stehen, bis das neue geladen und eingeblendet ist.
   const fresh = area.querySelector(".backdrop");

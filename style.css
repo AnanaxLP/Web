@@ -20,14 +20,24 @@
   --gap: clamp(14px, 1.35vw, 32px);
   --header: clamp(76px, 6.3vw, 106px);
   --columns: 5;
+  /* Ränder für Notch, Dynamic Island und Home-Indikator (ohne env()-Unterstützung 0). */
+  --safe-top: 0px;
+  --safe-bottom: 0px;
   font: 500 16px/1.5 Inter, system-ui, sans-serif;
   background: var(--bg);
   color: #fff;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+@supports (padding: max(1px, env(safe-area-inset-top))) {
+  :root { --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px) }
 }
 * { box-sizing: border-box }
 body, h1, h2, p, ol { margin: 0 }
 body:has(dialog[open]) { overflow: hidden }
 a, button { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent }
+/* Kein Doppeltipp-Zoom auf Bedienelementen; Pinch-Zoom bleibt erlaubt. */
+a, button, input, select, textarea, label, summary { touch-action: manipulation }
 button, input { background: none; border: 0; padding: 0; font: inherit; color: inherit }
 button { cursor: pointer }
 a:focus-visible, button:focus-visible { outline: 2px solid var(--yellow); outline-offset: 3px }
@@ -63,7 +73,10 @@ nav a {
   padding: 10px 0;
   white-space: nowrap;
 }
-nav a:hover, nav a[aria-current] { color: white }
+nav a[aria-current] { color: white }
+@media (hover: hover) {
+  nav a:hover { color: white }
+}
 nav a[aria-current] { font-weight: 710 }
 nav a[aria-current]::after {
   content: "";
@@ -75,7 +88,9 @@ nav a[aria-current]::after {
 }
 .tools { margin-left: auto; gap: clamp(10px, 1.3vw, 24px); flex-shrink: 0 }
 .tools button { min-height: 40px; min-width: 28px }
-.tools button:hover { color: var(--yellow) }
+@media (hover: hover) {
+  .tools button:hover { color: var(--yellow) }
+}
 #news { position: relative }
 #news:not(.read)::after {
   content: "";
@@ -295,12 +310,18 @@ i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opaci
   font-weight: 700;
   transition: background-color .18s, transform .18s;
 }
-.action:hover { transform: translateY(-2px) }
 .action svg { width: 1.33em; height: 1.33em; stroke-width: 2.2 }
 .primary { color: #11100b; background: var(--yellow) }
-.primary:hover { background: #ffdc5d }
 .secondary { background: #ffffff24; border: 1px solid #ffffff24; backdrop-filter: blur(12px) }
-.secondary:hover, .round:hover { background-color: #515154 }
+/* Hover nur mit Maus: auf Touch-Geräten bliebe der Zustand nach dem Tippen sonst „kleben“. */
+@media (hover: hover) {
+  .action:hover { transform: translateY(-2px) }
+  .primary:hover { background: #ffdc5d }
+  .secondary:hover, .round:hover { background-color: #515154 }
+}
+@media (hover: none) {
+  .action:active, .round:active { transform: scale(.97) }
+}
 .slider { position: absolute; bottom: 10%; right: var(--gutter); gap: 16px }
 .round {
   width: 40px;
@@ -323,7 +344,9 @@ i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opaci
 #hero + .shelf { margin-top: -.5vw }
 .section-title { justify-content: space-between; margin-bottom: clamp(15px, 1.25vw, 28px) }
 .section-title a, footer button { color: #c1c2c8; gap: .32em; font-size: clamp(13px, .99vw, 17px); font-weight: 520 }
-.section-title a:hover, footer button:hover { color: var(--yellow) }
+@media (hover: hover) {
+  .section-title a:hover, footer button:hover { color: var(--yellow) }
+}
 .section-title svg, footer svg { width: 1.2em; height: 1.2em }
 .grid {
   display: grid;
@@ -370,7 +393,9 @@ i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opaci
 .library h1 { font-size: clamp(34px, 3.2vw, 66px); margin-bottom: .8em; letter-spacing: -.05em }
 .filters { flex-wrap: wrap; gap: 10px; margin-bottom: 32px }
 .filters a { padding: 9px 18px; border-radius: 22px; background: #212328; font-size: 14px }
-.filters a:hover { background: #42444a }
+@media (hover: hover) {
+  .filters a:hover { background: #42444a }
+}
 .filters [aria-current] { background: var(--yellow); color: var(--bg); font-weight: 650 }
 .empty { display: grid; justify-items: center; text-align: center; gap: 18px; margin: 10vh auto; max-width: 395px }
 .empty svg { width: 48px; height: 48px; color: var(--yellow); margin-bottom: 10px }
@@ -448,50 +473,119 @@ input { outline: none; width: 100%; min-width: 0 }
   .hero-copy { position: relative }
 }
 @media (max-width: 680px) {
-  :root { --columns: 2; --gutter: 5vw; --gap: 12px; --header: 98px }
-  .brand { font-size: 18px; flex-shrink: 0 }
+  :root { --columns: 2; --gutter: 5vw; --gap: 12px; --header: 100px }
+  /* Kopfzeile wie in einer Streaming-App: Marke + Werkzeuge, darunter wischbare Rubrik-Pills */
+  header { height: calc(var(--header) + var(--safe-top)); padding-top: var(--safe-top); align-content: center; row-gap: 4px }
+  /* Marke darf schrumpfen, damit Marke + Werkzeuge immer in eine Zeile passen */
+  .brand { font-size: 18px; flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap }
+  .brand img { flex-shrink: 0 }
   .avatar { width: 30px }
   #profile span + span { display: none }
-  .tools { gap: 6px; padding-left: 6px }
-  .tools button { min-width: 24px; min-height: 34px }
-  .tools svg { width: 20px }
-  nav { justify-content: space-between; gap: 6px }
-  nav a { font-size: clamp(11px, 3.12vw, 14px) }
-  nav a[aria-current]::after { height: 2px; bottom: 2px }
-  #hero { padding: clamp(244px, 66vw, 340px) var(--gutter) 70px; min-height: 0; align-items: end }
-  .backdrop { height: 75%; object-position: 79% center }
+  .tools { gap: 0; padding-left: 4px; flex-shrink: 0 }
+  .tools button { display: grid; place-items: center; min-width: 40px; min-height: 40px }
+  .tools svg { width: 21px }
+  nav {
+    width: calc(100% + 2 * var(--gutter));
+    margin: 0 calc(-1 * var(--gutter));
+    padding: 4px var(--gutter);
+    gap: 8px;
+    justify-content: flex-start;
+    scroll-padding-inline: var(--gutter);
+    overscroll-behavior-x: contain;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 26px), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 26px), transparent);
+  }
+  nav::-webkit-scrollbar { display: none }
+  nav a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid #ffffff1f;
+    background: #16171ccc;
+    color: #ececf1;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -.01em;
+  }
+  /* Größere Trefferfläche (44 px) ohne optisch größere Pills */
+  nav a::before { content: ""; position: absolute; inset: -5px -4px }
+  nav a[aria-current] { background: var(--yellow); border-color: var(--yellow); color: #111114; font-weight: 720 }
+  nav a[aria-current]::after { display: none }
+  #hero {
+    padding: clamp(244px, 66vw, 340px) var(--gutter) 70px;
+    min-height: 560px;
+    min-height: clamp(540px, 100svh - 170px, 660px);
+    align-items: end;
+  }
+  .backdrop { height: 76%; object-position: 79% center }
   #hero::after { background:
     linear-gradient(0deg, var(--bg) 25%, #0b0c0ff0 32%, #0b0c0e96 47%, transparent 65%),
     linear-gradient(180deg, #0b0c0fa6 4%, transparent 32%); }
   .hero-copy { font-size: 15px; width: 100% }
   .eyebrow { font-size: 10px; gap: 8px }
-  .hero-copy h1 { font-size: 11.6vw; margin-top: .13em; margin-bottom: .4em }
-  .hero-copy h1.alternate { font-size: 9vw; max-width: 100% }
+  /* Eigene Handy-Größen je Schrift-Preset; fitHeroTitles() verkleinert zusätzlich überlange Wörter. */
+  .hero-copy h1 { font-size: 11.2vw; margin-top: .13em; margin-bottom: .4em; max-width: 100% }
+  .hero-copy h1.alternate, .hero-copy h1.hero-style-compact { font-size: 8.8vw; max-width: 100% }
+  .hero-copy h1.hero-style-script { font-size: 13.4vw }
+  .hero-copy h1.hero-style-poster { font-size: 9.6vw }
+  .hero-copy h1.hero-style-editorial { font-size: 10.4vw }
+  .hero-copy h1.hero-style-gaming { font-size: 10vw }
+  .hero-copy h1.hero-style-minimal { font-size: 10.4vw }
   .hero-copy p { margin: .9em 0 1.2em; max-width: 30em; line-height: 1.48 }
   .action { font-size: 14px; padding: 0 1.17em; min-height: 44px }
-  .actions .action { flex: 1; padding: 0 }
-  .slider { bottom: 14px; left: 50%; transform: translateX(-50%); right: auto; gap: 10px }
-  .slider .round { width: 36px; height: 36px; border: none; background: transparent }
-  .dots button { padding: 0 6px }
+  .actions .action { flex: 1 1 0; min-width: 0; padding: 0 12px; text-align: center }
+  #hero .actions .action { min-height: 46px; font-size: 15px; white-space: nowrap }
+  .slider { bottom: 12px; left: 50%; transform: translateX(-50%); right: auto; gap: 4px }
+  .slider .round { width: 44px; height: 44px; border: none; background: transparent }
+  .dots button { min-width: 22px; height: 44px; padding: 0 4px }
   .dots button::before { height: 6px; width: 6px }
   h2 { font-size: 21px }
+  .shelf .grid, .collections-shelf .collection-grid { overscroll-behavior-x: contain }
+  .shelf .grid::-webkit-scrollbar { display: none }
   .shelf .card { flex-basis: 60% }
-  .section-title a { font-size: 12px }
+  /* „Alle anzeigen“: gleiche Optik, aber fingerfreundliche Trefferfläche */
+  .section-title a { font-size: 13px; padding: 12px 0 12px 14px; margin: -12px 0 }
   .grid { row-gap: 22px }
   .card strong, dialog .card strong { font-size: 14px }
   .byline, dialog .byline { font-size: 12px }
-  .library { padding-top: calc(var(--header) + 22px) }
-  .filters { gap: 6px; margin-bottom: 20px }
-  .filters a { font-size: 13px; padding: 8px 12px }
+  .library { padding-top: calc(var(--header) + var(--safe-top) + 22px) }
+  .library h1 { margin-bottom: .6em }
+  /* Filter-Chips als wischbare Leiste statt mehrzeiliger Block */
+  .filters {
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin: 0 calc(-1 * var(--gutter)) 22px;
+    padding: 2px var(--gutter);
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: var(--gutter);
+  }
+  .filters::-webkit-scrollbar { display: none }
+  .filters a { flex-shrink: 0; white-space: nowrap; font-size: 14px; padding: 9px 15px; min-height: 38px }
   dialog .grid { --gap: 10px }
+  footer { padding-bottom: calc(20px + var(--safe-bottom)) }
+  footer button { min-height: 44px }
+  #toast { bottom: calc(20px + var(--safe-bottom)); max-width: calc(100% - 32px); text-align: center }
+}
+@media (hover: none) {
+  .card .cover, .collection-art { transition: transform .18s ease }
+  .card:active .cover, .collection-card:active .collection-art { transform: scale(.975) }
 }
 @media (max-width: 360px) {
   .brand { font-size: 17px }
-  .tools { gap: 6px }
   .hero-copy { font-size: 14px }
   .meta { gap: .6em }
   .section-title h2 { font-size: 18px }
-  .section-title a { font-size: 11px }
+  .section-title a { font-size: 12px }
+}
+@media (max-width: 340px) {
+  .brand { font-size: 15px; gap: .3em }
+  .tools button { min-width: 36px }
+  nav a { padding: 0 12px; font-size: 13px }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important }
@@ -514,17 +608,20 @@ input { outline: none; width: 100%; min-width: 0 }
 .actions .action:disabled { opacity: .58; cursor: progress }
 .action.google { color: #1f1f1f; background: white; border-radius: 100px; font: 500 14px/1.5 Roboto, Arial, sans-serif; gap: 12px }
 .action.google::before { content: ""; width: 20px; height: 20px; background: url("assets/google.svg") center/contain no-repeat }
-.action.google:hover { background: #e8ebee }
+@media (hover: hover) {
+  .action.google:hover { background: #e8ebee }
+}
 #identity, #gate-message, .member strong { overflow-wrap: anywhere }
 .member { display: grid; padding: 20px 0; gap: 6px; border-top: 1px solid #ffffff24 }
 .member span { color: #c1c2c8; font-size: 14px }
 .member .actions { margin-top: 10px }
 .member .action, .profile-actions .action { font-size: 14px; padding: 0 16px; flex: none }
 @media (max-width: 760px) {
-  #gate { grid-template-rows: 76px 1fr }
+  #gate { grid-template-rows: 76px 1fr; padding-top: var(--safe-top); padding-bottom: var(--safe-bottom) }
   .gate-copy { padding: 32px 0 108px; max-width: 100%; min-width: 0 }
   .gate-copy h1 { font-size: clamp(34px, 9.4vw, 58px) }
-  #gate-actions .action { flex: auto; padding-inline: 16px }
+  #gate-actions { gap: 10px }
+  #gate-actions .action { flex: auto; padding-inline: 16px; min-height: 50px; font-size: 15px }
 }
 
 /* YouTube-Katalog */
@@ -551,10 +648,17 @@ input { outline: none; width: 100%; min-width: 0 }
 .detail-body p { white-space: pre-line }
 .hero-copy, .card strong, .detail-body { overflow-wrap: anywhere }
 .hero-copy { min-width: 0 }
-.hero-copy h1.alternate:not(:has(.hero-accent)), .hero-copy p, .card strong {
+/* :has() steht in einer eigenen Regel, sonst verlieren Browser ohne :has() auch die übrigen Kürzungen. */
+.hero-copy p, .card strong {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.hero-copy h1.alternate:not(:has(.hero-accent)) {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
 .hero-copy p { -webkit-line-clamp: 3 }
+/* Überlange Wörter werden per fitHeroTitles() verkleinert; Umbruch im Wort nur als letzter Ausweg. */
+.hero-copy h1 { overflow-wrap: break-word }
+.hero-copy h1.fitting, .hero-copy h1.fitting * { overflow-wrap: normal; word-break: normal }
 
 /* Videoverwaltung */
 .library .field { max-width: 560px; margin: 0 0 18px }
@@ -653,3 +757,52 @@ input { outline: none; width: 100%; min-width: 0 }
 }
 .hover-mute svg { width: 16px; height: 16px }
 .hover-mute:hover, .hover-mute.unmuted { border-color: var(--yellow); color: var(--yellow); background: #14151df0 }
+
+/* Handy-Version: Dialoge als Bottom-Sheets mit Safe-Area, Eingaben ohne iOS-Auto-Zoom */
+@media (max-width: 900px), (pointer: coarse) {
+  /* iOS Safari zoomt bei Schrift unter 16 px automatisch in Eingabefelder hinein. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]), select, textarea {
+    font-size: 16px !important;
+  }
+}
+@media (max-width: 680px) {
+  /* :has() separat, damit Browser ohne :has() die übrigen Regeln behalten. */
+  #detail:has(iframe) { width: 100% }
+  dialog, #panel.wide-panel, #detail {
+    width: 100%;
+    max-width: 100%;
+    margin: auto 0 0;
+    border-width: 1px 0 0;
+    border-radius: 22px 22px 0 0;
+    max-height: calc(100vh - 12px);
+    max-height: calc(100dvh - var(--safe-top) - 12px);
+  }
+  #panel { padding: 22px 18px calc(24px + var(--safe-bottom)) }
+  #panel.search-panel { height: calc(100vh - 12px); height: calc(100dvh - var(--safe-top) - 12px) }
+  #panel h2 { margin-right: 52px; font-size: 22px }
+  .detail-body { padding: 18px 18px calc(24px + var(--safe-bottom)) }
+  dialog .close { width: 44px; height: 44px; right: 12px; top: 12px }
+  .detail-body .action { min-height: 46px }
+  .player-options button, .player-options a { padding: 10px 0 }
+  .profile-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px }
+  .profile-actions .action { width: 100%; min-height: 48px; font-size: 15px }
+  .member .action { min-height: 44px }
+  .field { min-height: 50px }
+}
+@media (max-width: 680px) and (prefers-reduced-motion: no-preference) {
+  dialog[open] { animation: sheet-up .26s cubic-bezier(.2, .8, .2, 1) }
+  dialog[open]::backdrop { animation: sheet-fade .26s ease }
+}
+@keyframes sheet-up { from { transform: translateY(36px); opacity: .4 } }
+@keyframes sheet-fade { from { opacity: 0 } }
+
+/* Querformat mit Notch/Dynamic Island: Inhalte seitlich im sicheren Bereich halten.
+   Ohne Notch (Desktop, TV, Android ohne Aussparung) liefern alle env()-Werte 0 → keine Änderung. */
+@supports (padding: max(1px, env(safe-area-inset-left))) {
+  body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px) }
+  header {
+    padding-left: calc(var(--gutter) + env(safe-area-inset-left, 0px));
+    padding-right: calc(var(--gutter) + env(safe-area-inset-right, 0px));
+  }
+  dialog { max-width: calc(100% - 2 * max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))) }
+}

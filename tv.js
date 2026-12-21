@@ -187,7 +187,7 @@
     const cx = cr.left + cr.width / 2;
     const cy = cr.top + cr.height / 2;
     const horizontal = dir === "left" || dir === "right";
-    const isCardLike = el => el.matches(".card, .collection-card, .episode, .moment-body, .collection-row");
+    const isCardLike = el => el.matches(".card, .collection-card, .episode, .moment-body, .collection-row, .tl-card, .tl-tile");
     const fromCard = isCardLike(current);
 
     let best = null;

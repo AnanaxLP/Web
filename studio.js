@@ -59,34 +59,8 @@ function slugifyCategory(text) {
 }
 
 function timeline() {
-  const chrono = timelineMode === "event";
-  const when = v => chrono && !account.preview ? v.event : v.date;
-  const items = milestones.filter(v => when(v) && (chrono || (!v.planned && v.id)))
-    .sort((a, b) => (chrono ? 1 : -1) * when(a).localeCompare(when(b)));
-  const missing = chrono ? catalog.filter(v => !when(v) && !account.preview) : [];
-  let previous;
-  const entries = items.map(video => {
-    const date = when(video);
-    const y = date.slice(0, 4);
-    const heading = previous === y ? "" : `<li class="chapter"><h2>${y}</h2></li>`;
-    previous = y;
-    const pending = video.planned || !video.id;
-    const title = escapeText(video.title);
-    const subtitle = [categoryLabel(video.project), pending ? "In Planung" :
-      !chrono && !video.release && !account.preview ? "Hinzugefügt" : ""].filter(Boolean).join(" · ");
-    const body = `${pending ? placeholder() : `<span class="cover">${coverImage(video, 'loading="lazy"')}
-      <span class="open-icon">${icon("play")}</span></span>`}
-      <span class="moment-text"><small>${escapeText(subtitle)}</small><strong>${title}</strong>
-      ${video.description ? `<span>${escapeText(video.description)}</span>` : ""}</span>`;
-    return `${heading}<li class="moment ${pending ? "pending" : ""}">
-      <time datetime="${date}">${dateLabel(date, {day:"numeric", month:"long"})}</time>
-      ${pending ? `<div class="moment-body">${body}</div>` :
-        `<button class="moment-body" data-open="${video.id}">${body}${icon("right")}</button>`}</li>`;
-  }).join("");
-  return `<div class="timeline-top">${choiceBar({event:"Chronologisch", release:"Release-Datum"}, timelineMode, "time", "Reihenfolge")}
-    <span>${chrono ? "Nach Ereignis · Älteste zuerst" : "Nach Veröffentlichung · Neueste zuerst"}</span></div>
-    ${entries ? `<ol class="history">${entries}</ol>` : `<p class="hint">${chrono ? "Noch keine Ereignisse eingetragen." : "Noch keine Videos veröffentlicht."}</p>`}
-    ${missing.length ? `<section class="undated"><h2>Noch ohne Ereignisdatum</h2>${grid(missing)}</section>` : ""}`;
+  if (window.vibesTimeline?.renderHtml) return window.vibesTimeline.renderHtml();
+  return '<p class="hint"><code>timeline.js</code> wurde nicht geladen. Starte den lokalen Server (<code>node server.mjs</code>) neu und lade die Seite neu.</p>';
 }
 
 const paperclipSvg = `<svg class="paperclip-svg" viewBox="0 0 36 66" fill="none" aria-hidden="true">

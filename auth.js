@@ -42,6 +42,7 @@
     focusQuery = "";
     focusPreviewIndex = 0;
     timelineMode = "event";
+    window.vibesTimeline?.reset?.();
     if (!keepCollections) window.vibesCollections?.reset?.();
     setCategories(defaultCategories);
     setHomeRows(defaultHomeRows);
@@ -356,7 +357,7 @@ ${escapeText(row.description || "")}</textarea></label>
           <span role="status">Für nicht gelistete Videos muss YouTube das Einbetten erlauben.</span>
         </div>
         ${videoFields()}
-        <button class="action primary" type="submit">Video hinzufügen</button>
+        <div class="editor-buttons"><button class="action primary" type="submit">Video hinzufügen</button></div>
       </form>`);
     const form = $("#video-form");
     const { link, videoTitle, project, description } = form.elements;
@@ -682,6 +683,7 @@ ${escapeText(row.description || "")}</textarea></label>
         backdropSrc: currentBackdropSrc(),
         positionOverride: state.hero_position,
       });
+      window.vibesFitHeroTitles?.(previewBox);
       form.querySelectorAll("[data-title-style]").forEach(b =>
         b.setAttribute("aria-pressed", b.dataset.titleStyle === state.style.title_style));
       form.querySelectorAll("[data-hero-size]").forEach(b =>
@@ -865,7 +867,7 @@ ${escapeText(row.description || "")}</textarea></label>
           </div>
           <small>Fokus-Coverart und Titel-Schrift können getrennt vom Video-Thumbnail gestaltet werden.</small>
         </fieldset>` : ""}
-        ${datesFirst ? '</details><div role="alert"></div>' : '<button class="action primary" type="submit">Speichern</button>'}
+        ${datesFirst ? '</details><div role="alert"></div>' : '<div class="editor-buttons"><button class="action primary" type="submit">Speichern</button></div>'}
       </form>`);
     const form = $("#video-form");
     const { file, videoTitle, project, description, featured } = form.elements;
